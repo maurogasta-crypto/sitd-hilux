@@ -109,6 +109,39 @@ class MainActivity : FlutterActivity() {
                     ) != null
                 } catch (e: Throwable) { false })
             }
+        // sitd-58 (2-dic-2026): «Actualizar» baja la APK nueva y le pide a Android instalarla ENCIMA. Mínimo y defensivo:
+        // si algo falla, abre el enlace en el navegador. Contesta enseguida; lo que sigue lo muestra Android.
+        MethodChannel(engine.dartExecutor.binaryMessenger, "uy.gasta.sitd_hilux/actualizar")
+            .setMethodCallHandler { llamada, respuesta ->
+                if (llamada.method != "instalar") { respuesta.notImplemented(); return@setMethodCallHandler }
+                val url = llamada.arguments as? String ?: ""
+                respuesta.success(instalarApk(url))
+            }
+    }
+
+    private fun instalarApk(url: String): String {
+        if (!packageManager.canRequestPackageInstalls()) {
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName")))
+            } catch (e: Throwable) { }
+            return "Permití «Instalar apps desconocidas» para SITD Hilux y volvé a tocar Actualizar."
+        }
+        Thread {
+            try {
+                val pi = packageManager.packageInstaller
+                val id = pi.createSession(android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL))
+                pi.openSession(id).use { s ->
+                    val con = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                    con.instanceFollowRedirects = true; con.connectTimeout = 15000; con.readTimeout = 60000
+                    con.inputStream.use { ins -> s.openWrite("sitd-hilux.apk", 0, -1).use { out -> ins.copyTo(out); s.fsync(out) } }
+                    val flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) android.app.PendingIntent.FLAG_MUTABLE else 0)
+                    s.commit(android.app.PendingIntent.getBroadcast(this, id, Intent(this, InstalarReceiver::class.java), flags).intentSender)
+                }
+            } catch (e: Throwable) {
+                runOnUiThread { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } catch (e2: Throwable) { } }
+            }
+        }.start()
+        return "Bajando… cuando termine, Android te pide confirmar «Actualizar»."
     }
 
     /**
@@ -346,5 +379,18 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         detener()
         super.onDestroy()
+    }
+}
+
+
+/** sitd-58: lo que contesta Android al instalar; si pide la confirmación de la persona, se la muestra. */
+class InstalarReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        try {
+            if (i.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999) == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                @Suppress("DEPRECATION") val confirmar = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
+                c.startActivity(confirmar.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        } catch (e: Throwable) { }
     }
 }

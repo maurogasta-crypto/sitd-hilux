@@ -350,10 +350,17 @@ eso nunca hace falta empezar de cero.
 «Estado» (`sitd-4`, `sitd-5`…). Es lo que hay que mirar antes de reportar algo
 raro, porque dice exactamente qué código está corriendo en ese teléfono.
 
-**Lo que NO hay es actualización automática.** Android no la hace para un APK
-instalado de costado, así que cada tanda se instala a mano. Es el precio de no
-pasar por Play Store, y hoy conviene: publicar ahí obliga a una clave propia, a
-una ficha de privacidad y a una revisión por cada cambio.
+**Desde `sitd-58` la aplicación avisa sola** (Mauro, 2-dic-2026). Al abrir mira
+el título del release `ultimo` («sitd-N · corrida M», `lib/core/actualizar.dart`)
+y, si el sello publicado es más nuevo que el instalado, muestra arriba de
+cualquier pantalla «✨ Hay una versión nueva — Actualizar»
+(`lib/ui/aviso_version.dart`). El botón baja el `.apk` y le pide a Android
+instalarlo encima (canal `uy.gasta.sitd_hilux/actualizar`, `PackageInstaller`
+en `MainActivity.kt`); si algo falla, abre el enlace en el navegador. **Android
+siempre pide confirmar**, y la primera vez pide el permiso «Instalar apps
+desconocidas» para SITD Hilux. Sin red no se ve nada y se mide igual. Si cambia
+el título del release en `apk.yml`, cambia `numeroDeSello` en la misma tanda
+(`test/actualizar_test.dart` lee el workflow).
 
 ## Cómo se usa
 
@@ -692,7 +699,7 @@ android/…/MainActivity.kt    El ÚNICO código nativo: el puente con
 
 | Archivo | Sello | Dónde |
 |---|---|---|
-| Aplicación | `sitd-57` | `lib/core/version.dart` |
+| Aplicación | `sitd-58` | `lib/core/version.dart` |
 | Esquema de la base | `11` | `lib/core/db/esquema.dart` |
 
 Ante una discrepancia entre esta tabla y el sello escrito adentro del archivo,

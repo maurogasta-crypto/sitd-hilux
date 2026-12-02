@@ -7,6 +7,7 @@ import 'core/bitacora.dart';
 import 'features/nube/credencial.dart';
 import 'core/version.dart';
 import 'ui/pantalla_viaje.dart';
+import 'ui/aviso_version.dart';
 
 /// Tanda 2: la odometría en vivo.
 ///
@@ -89,6 +90,9 @@ class AppSitd extends StatelessWidget {
     return MaterialApp(
       title: 'SITD Hilux',
       debugShowCheckedModeBanner: false,
+      // sitd-58: «Hay una versión nueva — Actualizar», arriba de cualquier pantalla.
+      builder: (context, child) =>
+          AvisoDeVersion(child: child ?? const SizedBox.shrink()),
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF1B5E20),

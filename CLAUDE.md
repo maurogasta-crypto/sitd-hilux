@@ -13,6 +13,8 @@ Helio G85): el código se escribe contra él; lo que sólo se ve en el Note 9 (M
 
 **Rompe la regla «se edita desde el teléfono»**: hay compilación (Flutter + Gradle). Lo que lo devuelve es `.github/workflows/apk.yml`: cada push a `main`
 publica el release `ultimo` (un solo `.apk`, título con el sello). Un cambio real pasa por una sesión con la cadena puesta.
+**Se actualiza con un botón** (`sitd-58`, Mauro 2-dic-2026): compara `selloApp` con el sello del título del release y ofrece «Actualizar» (`lib/core/actualizar.dart`,
+`lib/ui/aviso_version.dart`, canal nativo `uy.gasta.sitd_hilux/actualizar`). **Si cambia el título del release en `apk.yml`, cambia `numeroDeSello` en la misma tanda.**
 
 Documentos: `README.md` (mapa, sellos, instalación) · `PUESTA-A-PUNTO.md` (clave de firma en Termux) · `MEDICION.md` (**la ciencia** del panel) · `CRUCERO.md`,
 `PLACA-FASE-1.md`, `ETAPAS-Y-CAMBIOS.md` (control crucero y la placa).
