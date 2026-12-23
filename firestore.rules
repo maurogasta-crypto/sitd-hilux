@@ -20,6 +20,11 @@ rules_version = '2';
 // ════════════════════════════════════════════════════════════════════════
 // --8<-- FIN PLANTILLA
 //
+// Versión v1 (23-dic-2026): la primera con número, por la SONDA (`_reglas/{v}`),
+// que no tiene documentos y deja preguntarle a la base si ESTE texto está
+// publicado. Cada cambio se vuelve a sellar, desde datos-taller:
+//   node herramientas/sonda-reglas.mjs sellar ../sitd-hilux/firestore.rules vN
+//
 // Hay exactamente tres actores y cada uno puede poco:
 //
 //   el TELÉFONO  crea reportes, recorridos, respaldos y grabaciones (desde
@@ -73,6 +78,9 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    // ── SONDA (datos: reglas-sonda.js): dice desde afuera qué versión está publicada y si el agente entra. No hay documentos ni datos.
+    match /_reglas/{v} { allow get: if v == "v1-9e44f571" || (v == "agente" && request.auth != null && request.auth.uid == "UID-DEL-AGENTE"); }
+
 
     function soyYo() {
       return request.auth != null && request.auth.uid == 'TU-UID-ACA';

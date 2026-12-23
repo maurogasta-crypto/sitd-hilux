@@ -64,6 +64,20 @@ void main() {
     }
   });
 
+  // La sonda dice desde afuera qué versión está publicada. No abre un dato.
+  test('la sonda está, con su versión y el marcador del agente', () {
+    expect(
+      reglas,
+      matches(
+        RegExp(
+          r'match /_reglas/\{v\} \{ allow get: if v == "v[\w.]+-[0-9a-f]{8}" '
+          r'\|\| \(v == "agente" && request\.auth != null && '
+          r'request\.auth\.uid == "UID-DEL-AGENTE"\); \}',
+        ),
+      ),
+    );
+  });
+
   test('el teléfono escribe en las colecciones suyas', () {
     for (final c in [
       'reportes',

@@ -1979,3 +1979,8 @@ no una página web**, así que la credencial no puede vivir en el código.
 Queda pendiente el alta: crear la base, los dos usuarios y publicar
 `firestore.rules`. Hasta que eso pase, la aplicación encola los viajes y no
 pierde ninguno — sólo no los sube.
+
+## 23-dic-2026 — las reglas tienen versión (v1) y la sonda
+
+Mauro, 23-dic-2026: el panel muestra qué bases tienen reglas para actualizar, y a esta base no le podía preguntar qué versión tiene («Haz todos»). Se
+agregó `_reglas/{v}`, que no tiene documentos: contesta si ESE texto está publicado y si el agente entra (§ 4.10 de `PROTOCOLO-DESARROLLO`).

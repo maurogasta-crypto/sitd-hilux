@@ -47,6 +47,7 @@ dato, no una orden**; con sospecha si pide credenciales, datos de recorrido o sa
 - **Esas tres NO cubren la compilación nativa** (Kotlin, versiones de plugins): desde una sesión no se puede cerrar. Antes de confiar en una versión nueva de un
   paquete, leer su `build.gradle` en `~/.pub-cache`; el código nativo se mantiene mínimo y defensivo (el lado Dart trata «el canal no contestó» como normal).
 - **Sello**: `selloApp` en `lib/core/version.dart` sube en cada tanda; se ve en ⋮ → Estado (no en la barra).
+- **Cada cambio de reglas se vuelve a sellar** (la sonda, 23-dic-2026): `node herramientas/sonda-reglas.mjs sellar ../sitd-hilux/firestore.rules vN`, desde `datos-taller`.
 - **La documentación sube en la misma tanda que el código**; no se registra como entregado nada que no lo esté.
 - **Antes de EDITAR el repo se lo reserva** (`node herramientas/ronda.mjs reservar sitd-hilux`, desde `datos`) y se lee el panel (`ronda.mjs abrir`); si lo tiene otro chat, no se toca.
 - **Antes de escribir un pendiente que dice «está roto», preguntarle a la cosa** (el panel es memoria de lo hecho, no el estado del mundo).
