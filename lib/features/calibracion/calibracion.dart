@@ -20,6 +20,8 @@
 ///   desbalanceo de verdad.
 /// - **motor**: la camioneta parada, a ralentí, 1000, 1500 y 2000 RPM. Da cómo
 ///   suena y cómo vibra el motor solo, sin camino.
+/// - **corte**: a ralentí, cortando de a un cilindro con un tester. Es la
+///   prueba del manual para encontrar el que no aporta (`sitd-59`).
 ///
 /// Un tipo nuevo entra como otra entrada de [tiposDeCalibracion] y su `datos`:
 /// la tabla no cambia.
@@ -38,6 +40,7 @@ const Map<String, String> tiposDeCalibracion = {
   'rueda': 'Vuelta de la rueda',
   'peso': 'Prueba con un peso en una rueda',
   'motor': 'Motor parado: ralentí, 1000, 1500 y 2000 RPM',
+  'corte': 'Corte por cilindro, a ralentí',
 };
 
 /// Las variantes de la prueba del motor (`sitd-46`). La de siempre no lleva

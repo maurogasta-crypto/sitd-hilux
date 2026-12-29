@@ -18,6 +18,8 @@
 /// sale de la MISMA cuenta que los viajes.
 library;
 
+import 'dart:math' as math;
+
 import '../audio/regimen.dart';
 import '../vibracion/ventana.dart';
 
@@ -38,12 +40,23 @@ class PasoMotor {
 
   final String instruccion;
 
+  /// El cilindro que tiene la inyección cortada en este paso, de 1 a 4.
+  /// `null` es el motor entero.
+  final int? cilindroCortado;
+
+  /// El paso no arranca solo: espera a que la persona avise que ya hizo lo
+  /// que se le pidió. Hace falta cuando hay que tocar OTRO aparato (el
+  /// tester), porque ahí el tiempo no lo maneja esta app.
+  final bool confirmar;
+
   const PasoMotor({
     required this.titulo,
     required this.rpm,
     required this.segundos,
     required this.acomodo,
     required this.instruccion,
+    this.cilindroCortado,
+    this.confirmar = false,
   });
 }
 
@@ -82,6 +95,189 @@ const List<PasoMotor> pasosDelMotor = [
   ),
 ];
 
+/// El ralentí que pide el manual de taller (14-1): 700 a 800 RPM, con el motor
+/// caliente y el aire y los accesorios apagados.
+const double ralentiMinimo = 700, ralentiMaximo = 800;
+
+/// LA PRUEBA DEL CORTE POR CILINDRO (`sitd-59`).
+///
+/// Es un paso del manual de taller, no una idea de acá: DR201E, capítulo de
+/// vibración excesiva del 1KD-FTV, pasos 16 y 17 (05-265), «power balance
+/// inspection». Con el motor a ralentí se corta la inyección de a un cilindro:
+///
+/// > «if the idling stability variation is small despite cutting off the fuel
+/// > injection, the cylinder is malfunctioning. With normal cylinders, the
+/// > engine idles roughly when the fuel injection is cut off.»
+///
+/// O sea, al revés de lo que parece: el cilindro malo es el que NO se nota
+/// cuando se corta, porque ya no estaba aportando.
+///
+/// **Qué cilindro es lo dice el corte, no la vibración.** Los cuatro encienden
+/// a la misma frecuencia, así que en el espectro de un sensor sin referencia
+/// del cigüeñal un cilindro flojo se ve, pero no se sabe cuál.
+///
+/// **Encuentra el cilindro, no la pieza.** Después el manual manda medir la
+/// compresión (paso 18) y recién ahí mirar el inyector (19): un cilindro sin
+/// compresión da lo mismo que un inyector tapado.
+///
+/// El corte lo manda un tester en el conector de diagnóstico (Active Test →
+/// Control the Cylinder #N Fuel Cut). Esta app no le manda nada al auto.
+///
+/// El ralentí entero se mide al principio **y al final**: lo que cambió entre
+/// los dos es lo que se mueve solo, y un corte tiene que cambiar bastante más
+/// que eso para contar.
+const List<PasoMotor> pasosDelCorte = [
+  PasoMotor(
+    titulo: 'Los cuatro andando',
+    rpm: null,
+    segundos: 25,
+    acomodo: 5,
+    confirmar: true,
+    instruccion: 'Ningún cilindro cortado y sin tocar el acelerador.',
+  ),
+  PasoMotor(
+    titulo: 'Cilindro 1 cortado',
+    rpm: null,
+    segundos: 25,
+    acomodo: 5,
+    cilindroCortado: 1,
+    confirmar: true,
+    instruccion: 'En el tester, prendé el corte del cilindro 1.',
+  ),
+  PasoMotor(
+    titulo: 'Cilindro 2 cortado',
+    rpm: null,
+    segundos: 25,
+    acomodo: 5,
+    cilindroCortado: 2,
+    confirmar: true,
+    instruccion: 'Apagá el corte del 1. Después prendé sólo el del 2.',
+  ),
+  PasoMotor(
+    titulo: 'Cilindro 3 cortado',
+    rpm: null,
+    segundos: 25,
+    acomodo: 5,
+    cilindroCortado: 3,
+    confirmar: true,
+    instruccion: 'Apagá el corte del 2. Después prendé sólo el del 3.',
+  ),
+  PasoMotor(
+    titulo: 'Cilindro 4 cortado',
+    rpm: null,
+    segundos: 25,
+    acomodo: 5,
+    cilindroCortado: 4,
+    confirmar: true,
+    instruccion: 'Apagá el corte del 3. Después prendé sólo el del 4.',
+  ),
+  PasoMotor(
+    titulo: 'Otra vez los cuatro',
+    rpm: null,
+    segundos: 25,
+    acomodo: 5,
+    confirmar: true,
+    instruccion: 'Apagá el corte del 4: tienen que andar los cuatro.',
+  ),
+];
+
+/// Lo que salió de comparar los cortes.
+class LecturaDelCorte {
+  /// Cuánto cambió el ralentí al cortar cada cilindro: 0 es nada, 1 es tanto
+  /// como el ralentí entero.
+  final Map<int, double> cambio;
+
+  /// Cuánto cambió solo, entre el ralentí del principio y el del final.
+  final double deriva;
+
+  /// El que menos se notó, si se separa claro de los otros tres.
+  final int? cilindro;
+
+  /// Si los cortes se vieron. Con `false` no hay nada que concluir.
+  final bool seVieron;
+
+  const LecturaDelCorte({
+    required this.cambio,
+    required this.deriva,
+    required this.cilindro,
+    required this.seVieron,
+  });
+
+  String get texto {
+    if (!seVieron) {
+      return 'No se distinguen los cortes: el ralentí cambió casi lo mismo '
+          'solo. Puede que el tester no haya cortado o que este soporte no lo '
+          'deje ver. No dice nada del motor.';
+    }
+    if (cilindro != null) {
+      return 'El cilindro $cilindro es el que menos se notó al cortarlo. Según '
+          'el manual, es el que hay que revisar: primero la compresión y '
+          'después el inyector.';
+    }
+    return 'Los cuatro se notaron parecido al cortarlos: ninguno se separa.';
+  }
+
+  Map<String, dynamic> aMapa() => {
+    'cambio': {for (final e in cambio.entries) '${e.key}': _r(e.value, 3)},
+    'deriva': _r(deriva, 3),
+    'seVieron': seVieron,
+    if (cilindro != null) 'cilindro': cilindro,
+  };
+}
+
+/// Los umbrales del corte. **Son provisorios**: se eligieron sin una sola
+/// prueba hecha en la camioneta, y se ajustan con las primeras.
+const double pisoDeDeriva = 0.1, vecesLaDeriva = 2, separacionDelMalo = 0.5;
+
+/// Compara los cortes contra el ralentí entero. `null` si falta alguno de los
+/// seis pasos o alguno quedó sin vibración.
+///
+/// Mira las bandas (0,5 a 25 Hz) y no la intensidad total: a 750 RPM un
+/// cilindro que falta aparece a la mitad de la vuelta y sus múltiplos (6, 12 y
+/// 19 Hz), y el encendido normal, a 25 Hz, queda afuera.
+LecturaDelCorte? leerCorte(List<Map<String, dynamic>> resumenes) {
+  List<double>? bandasDe(Map<String, dynamic> r) =>
+      (r['bandas'] as List?)?.map((x) => (x as num).toDouble()).toList();
+
+  final enteros = <List<double>>[];
+  final cortes = <int, List<double>>{};
+  for (final r in resumenes) {
+    final b = bandasDe(r);
+    if (b == null || b.isEmpty) return null;
+    final c = r['cilindroCortado'] as int?;
+    c == null ? enteros.add(b) : cortes[c] = b;
+  }
+  if (enteros.length != 2 || cortes.length != 4) return null;
+
+  final antes = enteros.first, despues = enteros.last;
+  final base = [
+    for (var i = 0; i < antes.length; i++) (antes[i] + despues[i]) / 2,
+  ];
+  final tamano = _largo(base);
+  if (tamano <= 0) return null;
+  double contra(List<double> x, List<double> y) =>
+      _largo([for (var i = 0; i < y.length; i++) x[i] - y[i]]) / tamano;
+
+  final deriva = contra(despues, antes);
+  final cambio = {for (final e in cortes.entries) e.key: contra(e.value, base)};
+  final minimo = vecesLaDeriva * math.max(deriva, pisoDeDeriva);
+  final orden = cambio.keys.toList()
+    ..sort((a, b) => cambio[a]!.compareTo(cambio[b]!));
+  // Con un cilindro malo se ven los otros tres; con menos, no hubo prueba.
+  final seVieron = cambio.values.where((c) => c > minimo).length >= 3;
+  final otros = _mediana([for (final c in orden.skip(1)) cambio[c]!]);
+  final separa = cambio[orden.first]! <= separacionDelMalo * otros;
+  return LecturaDelCorte(
+    cambio: cambio,
+    deriva: deriva,
+    seVieron: seVieron,
+    cilindro: seVieron && separa ? orden.first : null,
+  );
+}
+
+double _largo(List<double> v) =>
+    math.sqrt(v.fold<double>(0, (s, x) => s + x * x));
+
 /// La cubeta con la que se arman las ventanas de la prueba: no es una
 /// velocidad, es «parado». Una ventana de calibración nunca entra a la línea
 /// base de los viajes (ni siquiera va a la misma tabla).
@@ -110,6 +306,7 @@ Map<String, dynamic> resumirPaso(
   return {
     'paso': paso.titulo,
     if (paso.rpm != null) 'rpmTacometro': paso.rpm,
+    if (paso.cilindroCortado != null) 'cilindroCortado': paso.cilindroCortado,
     'segundos': paso.segundos,
     'ventanas': ventanas.length,
     if (ventanas.isNotEmpty) ...{

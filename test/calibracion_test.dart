@@ -110,6 +110,102 @@ void main() {
     });
   });
 
+  group('el corte por cilindro (sitd-59)', () {
+    // Bandas de un ralentí parejo, y lo que suma un cilindro que falta.
+    const entero = [.05, .05, .05, .10, .05, .10, .05, .20];
+    List<double> sumar(double x) => [
+      for (var i = 0; i < entero.length; i++)
+        entero[i] + ((i == 3 || i == 5) ? x : 0),
+    ];
+    List<Map<String, dynamic>> prueba(
+      List<double> cortes, {
+      List<double>? alFinal,
+    }) => [
+      {'bandas': entero},
+      for (var c = 1; c <= 4; c++)
+        {'cilindroCortado': c, 'bandas': sumar(cortes[c - 1])},
+      {'bandas': alFinal ?? entero},
+    ];
+
+    test('entero, 1, 2, 3, 4 y entero; y ninguno arranca solo', () {
+      expect(
+        [for (final p in pasosDelCorte) p.cilindroCortado],
+        [null, 1, 2, 3, 4, null],
+      );
+      expect(pasosDelCorte.every((p) => p.confirmar && p.rpm == null), isTrue);
+      expect(pasosDelMotor.any((p) => p.confirmar), isFalse);
+    });
+
+    test('nunca pide dos cilindros cortados a la vez', () {
+      for (final p in pasosDelCorte.skip(2)) {
+        final previo = (p.cilindroCortado ?? 5) - 1;
+        expect(p.instruccion, startsWith('Apagá el corte del $previo'));
+      }
+    });
+
+    test('el malo es el que NO se nota al cortarlo', () {
+      final l = leerCorte(prueba([.3, .3, .02, .28]))!;
+      expect(l.seVieron, isTrue);
+      expect(l.cilindro, 3);
+      expect(l.texto, contains('primero la compresión'));
+    });
+
+    test('los cuatro sanos: no acusa a ninguno', () {
+      final l = leerCorte(prueba([.3, .22, .26, .3]))!;
+      expect(l.seVieron, isTrue);
+      expect(l.cilindro, isNull);
+    });
+
+    test('si el tester no cortó, no dice nada del motor', () {
+      final l = leerCorte(prueba([.01, 0, .02, .01]))!;
+      expect(l.seVieron, isFalse);
+      expect(l.cilindro, isNull);
+    });
+
+    test('si el ralentí cambió solo tanto como los cortes, tampoco', () {
+      final l = leerCorte(prueba([.3, .3, .02, .3], alFinal: sumar(.3)))!;
+      expect(l.seVieron, isFalse);
+      expect(l.cilindro, isNull);
+    });
+
+    test('un cilindro más ruidoso que los otros no acusa a los demás', () {
+      final l = leerCorte(prueba([.9, .3, .3, .3]))!;
+      expect(l.cilindro, isNull);
+    });
+
+    test('sin los seis pasos, o con uno sin vibración, no compara', () {
+      final entera = prueba([.3, .3, .02, .3]);
+      expect(leerCorte(entera.sublist(0, 5)), isNull);
+      expect(leerCorte([...entera]..[2] = {'cilindroCortado': 2}), isNull);
+    });
+
+    test('con señal: a 750 RPM el cilindro que falta entra en las bandas', () {
+      // Encendido a 25 Hz; al faltar uno aparece la media vuelta, 6,25 Hz.
+      VentanaVibracion ventana(double media) => armarVentana(
+        magnitud: [
+          for (var i = 0; i < 1000; i++)
+            9.8 +
+                .3 * math.sin(2 * math.pi * 25 * i / 200) +
+                .05 * math.sin(2 * math.pi * 12.5 * i / 200) +
+                media * math.sin(2 * math.pi * 6.25 * i / 200),
+        ],
+        tInicio: 0,
+        tFin: 4995,
+        cubeta: cubetaParado,
+      )!;
+      final pasos = [
+        for (final p in pasosDelCorte)
+          resumirPaso(p, [
+            ventana(
+              p.cilindroCortado == null || p.cilindroCortado == 2 ? 0 : .25,
+            ),
+          ], const []),
+      ];
+      expect(pasos[1]['cilindroCortado'], 1);
+      expect(leerCorte(pasos)!.cilindro, 2);
+    });
+  });
+
   group('la prueba del motor', () {
     test('ralentí un minuto y 45 s en cada régimen, en ese orden', () {
       expect([for (final p in pasosDelMotor) p.rpm], [null, 1000, 1500, 2000]);
@@ -241,6 +337,23 @@ void main() {
     final texto = doc.toString();
     expect(texto.contains('lat'), isFalse);
     expect(texto.contains('lon'), isFalse);
+  });
+
+  testWidgets('el corte por cilindro avisa antes de empezar', (tester) async {
+    final base = Base.abrir(':memory:');
+    addTearDown(base.cerrar);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PantallaPruebaMotor(
+          registro: RegistroDeCalibraciones(base),
+          corte: true,
+        ),
+      ),
+    );
+    expect(find.text('Corte por cilindro'), findsOneWidget);
+    expect(find.textContaining('Nunca dos a la vez'), findsOneWidget);
+    expect(find.textContaining('ya caliente'), findsOneWidget);
+    expect(find.text('• Cilindro 4 cortado: 25 s'), findsOneWidget);
   });
 
   testWidgets('con un viaje midiendo, la prueba del motor no arranca', (

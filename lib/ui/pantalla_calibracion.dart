@@ -124,11 +124,14 @@ class _PantallaCalibracionState extends State<PantallaCalibracion> {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(texto)));
 
-  Future<void> _probarMotor({String? variante}) async {
+  Future<void> _probarMotor({String? variante, bool corte = false}) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            PantallaPruebaMotor(registro: _registro, variante: variante),
+        builder: (_) => PantallaPruebaMotor(
+          registro: _registro,
+          variante: variante,
+          corte: corte,
+        ),
       ),
     );
     if (mounted) setState(() {});
@@ -141,6 +144,7 @@ class _PantallaCalibracionState extends State<PantallaCalibracion> {
     final ruedasMedidas = _registro.ultimas(tipo: 'rueda', cuantas: 5);
     final pesos = _registro.ultimas(tipo: 'peso', cuantas: 5);
     final motores = _registro.ultimas(tipo: 'motor', cuantas: 5);
+    final cortes = _registro.ultimas(tipo: 'corte', cuantas: 5);
     final gris = t.textTheme.bodySmall?.copyWith(color: t.colorScheme.outline);
 
     return Scaffold(
@@ -372,6 +376,36 @@ class _PantallaCalibracionState extends State<PantallaCalibracion> {
                 ),
             ],
           ),
+          // sitd-59: el «power balance» del manual de taller.
+          _Tarjeta(
+            titulo: '4 · Corte por cilindro (hace falta un tester)',
+            hijos: [
+              const Text(
+                'Es la prueba del manual para encontrar el cilindro que no '
+                'aporta: a ralentí, un tester enchufado al conector de '
+                'diagnóstico corta la inyección de a uno y la app mide cuánto '
+                'se nota. El que no se nota es el que hay que revisar.',
+              ),
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(
+                onPressed: widget.hayViajeMidiendo
+                    ? null
+                    : () => _probarMotor(corte: true),
+                icon: const Icon(Icons.content_cut),
+                label: const Text('Empezar el corte por cilindro'),
+              ),
+              for (final c in cortes)
+                _Renglon(
+                  texto:
+                      '${formatearFechaYHora(c.inicio)} · '
+                      '${_resumenCorte(c)}',
+                  alBorrar: () {
+                    _registro.borrar(c.id!);
+                    setState(() {});
+                  },
+                ),
+            ],
+          ),
           _Tarjeta(
             titulo: 'Para sumar más adelante',
             hijos: [
@@ -396,6 +430,15 @@ class _PantallaCalibracionState extends State<PantallaCalibracion> {
     );
   }
 
+  static String _resumenCorte(Calibracion c) {
+    final l = c.datos['lectura'] as Map?;
+    if (l == null) return 'sin terminar';
+    if (l['seVieron'] != true) return 'no se distinguieron los cortes';
+    return l['cilindro'] != null
+        ? 'a revisar: cilindro ${l['cilindro']}'
+        : 'los cuatro parejos';
+  }
+
   static String _resumenMotor(Calibracion c) {
     final pasos = (c.datos['pasos'] as List?) ?? const [];
     if (pasos.isEmpty) return 'sin datos';
@@ -415,13 +458,23 @@ class PantallaPruebaMotor extends StatefulWidget {
   /// `null` la de siempre; `'aire'`, con el aire acondicionado prendido.
   final String? variante;
 
-  const PantallaPruebaMotor({super.key, required this.registro, this.variante});
+  /// La prueba del corte por cilindro en vez de la de los regímenes.
+  final bool corte;
+
+  const PantallaPruebaMotor({
+    super.key,
+    required this.registro,
+    this.variante,
+    this.corte = false,
+  });
+
+  List<PasoMotor> get pasos => corte ? pasosDelCorte : pasosDelMotor;
 
   @override
   State<PantallaPruebaMotor> createState() => _PantallaPruebaMotorState();
 }
 
-enum _Fase { lista, acomodo, midiendo, terminada }
+enum _Fase { lista, esperando, acomodo, midiendo, terminada }
 
 class _PantallaPruebaMotorState extends State<PantallaPruebaMotor> {
   _Fase _fase = _Fase.lista;
@@ -484,8 +537,17 @@ class _PantallaPruebaMotorState extends State<PantallaPruebaMotor> {
     _ventanas.clear();
     _escuchas.clear();
     _trozos.clear();
+    _reloj?.cancel();
+    if (widget.pasos[i].confirmar) {
+      setState(() => _fase = _Fase.esperando);
+    } else {
+      _acomodar();
+    }
+  }
+
+  void _acomodar() {
     _fase = _Fase.acomodo;
-    _quedan = pasosDelMotor[i].acomodo;
+    _quedan = widget.pasos[_paso].acomodo;
     _reloj?.cancel();
     _reloj = Timer.periodic(const Duration(seconds: 1), (_) => _tic());
     setState(() {});
@@ -497,16 +559,16 @@ class _PantallaPruebaMotorState extends State<PantallaPruebaMotor> {
     if (_quedan > 0) return;
     if (_fase == _Fase.acomodo) {
       _fase = _Fase.midiendo;
-      _quedan = pasosDelMotor[_paso].segundos;
+      _quedan = widget.pasos[_paso].segundos;
       _magnitud.clear();
       _trozos.clear();
       _desde = DateTime.now().millisecondsSinceEpoch;
     } else if (_fase == _Fase.midiendo) {
       _cerrarVentana(DateTime.now().millisecondsSinceEpoch);
       _resumenes.add(
-        resumirPaso(pasosDelMotor[_paso], [..._ventanas], [..._escuchas]),
+        resumirPaso(widget.pasos[_paso], [..._ventanas], [..._escuchas]),
       );
-      if (_paso + 1 < pasosDelMotor.length) {
+      if (_paso + 1 < widget.pasos.length) {
         _arrancarPaso(_paso + 1);
       } else {
         unawaited(_terminar());
@@ -548,13 +610,14 @@ class _PantallaPruebaMotorState extends State<PantallaPruebaMotor> {
     _soltar();
     widget.registro.guardar(
       Calibracion(
-        tipo: 'motor',
+        tipo: widget.corte ? 'corte' : 'motor',
         inicio: _inicio,
         fin: DateTime.now().millisecondsSinceEpoch,
         datos: {
           if (widget.variante != null) 'variante': widget.variante,
           'pasos': _resumenes,
-          if (_resumenes.length < pasosDelMotor.length) 'cortada': true,
+          if (widget.corte) 'lectura': ?leerCorte(_resumenes)?.aMapa(),
+          if (_resumenes.length < widget.pasos.length) 'cortada': true,
           'microfono': ?fuente,
           if (_sinMicrofono) 'sinMicrofono': true,
         },
@@ -571,11 +634,13 @@ class _PantallaPruebaMotorState extends State<PantallaPruebaMotor> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
-    final paso = pasosDelMotor[_paso];
+    final paso = widget.pasos[_paso];
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          widget.variante == 'aire'
+          widget.corte
+              ? 'Corte por cilindro'
+              : widget.variante == 'aire'
               ? 'Prueba del motor · con aire'
               : 'Prueba del motor',
         ),
@@ -586,11 +651,22 @@ class _PantallaPruebaMotorState extends State<PantallaPruebaMotor> {
           _Fase.lista => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Antes de empezar: camioneta estacionada, freno de mano, en '
-                'punto muerto, el teléfono en su soporte de siempre y sin '
-                'música. Prendé el motor.',
+              // sitd-59: caliente y sin accesorios es la condición que pone el
+              // manual (05-261) para que un ralentí se pueda comparar.
+              Text(
+                'Antes de empezar: al aire libre, camioneta estacionada, freno '
+                'de mano, en punto muerto, el teléfono en su soporte de '
+                'siempre y sin música. El motor prendido y ya caliente, con '
+                '${widget.variante == 'aire' ? '' : 'el aire, '}las luces y '
+                'todo lo eléctrico apagado.',
               ),
+              if (widget.corte) ...[
+                const SizedBox(height: 8),
+                const Text(
+                  'El tester, enchufado y en Active Test. Es normal que el '
+                  'motor tiemble con un cilindro cortado. Nunca dos a la vez.',
+                ),
+              ],
               if (widget.variante == 'aire') ...[
                 const SizedBox(height: 8),
                 const Text(
@@ -600,12 +676,13 @@ class _PantallaPruebaMotorState extends State<PantallaPruebaMotor> {
                 ),
               ],
               const SizedBox(height: 8),
-              const Text(
-                'La aguja da el rango; el número lo mide la app. Si el pie no '
-                'la deja quieta, no importa: guarda lo que oyó.',
-              ),
+              if (!widget.corte)
+                const Text(
+                  'La aguja da el rango; el número lo mide la app. Si el pie '
+                  'no la deja quieta, no importa: guarda lo que oyó.',
+                ),
               const SizedBox(height: 12),
-              for (final p in pasosDelMotor)
+              for (final p in widget.pasos)
                 Text('• ${p.titulo}: ${p.segundos} s'),
               const SizedBox(height: 20),
               FilledButton(onPressed: _empezar, child: const Text('Empezar')),
@@ -615,6 +692,14 @@ class _PantallaPruebaMotorState extends State<PantallaPruebaMotor> {
             children: [
               Text('Listo, quedó guardada.', style: t.textTheme.titleLarge),
               const SizedBox(height: 12),
+              if (widget.corte) ...[
+                Text(
+                  leerCorte(_resumenes)?.texto ??
+                      'Faltó algún paso: así no se puede comparar.',
+                  style: t.textTheme.titleMedium,
+                ),
+                const SizedBox(height: 12),
+              ],
               for (final r in _resumenes)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -638,7 +723,7 @@ class _PantallaPruebaMotorState extends State<PantallaPruebaMotor> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Paso ${_paso + 1} de ${pasosDelMotor.length}',
+                'Paso ${_paso + 1} de ${widget.pasos.length}',
                 style: t.textTheme.labelLarge,
               ),
               const SizedBox(height: 8),
@@ -654,15 +739,23 @@ class _PantallaPruebaMotorState extends State<PantallaPruebaMotor> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
-              Text(
-                _fase == _Fase.acomodo
-                    ? 'Llegá al régimen… mido en $_quedan s'
-                    : 'Midiendo · quedan $_quedan s',
-                style: t.textTheme.headlineSmall?.copyWith(
-                  color: _fase == _Fase.midiendo ? t.colorScheme.primary : null,
+              if (_fase == _Fase.esperando)
+                FilledButton(
+                  onPressed: _acomodar,
+                  child: const Text('Ya está, medir'),
+                )
+              else
+                Text(
+                  _fase == _Fase.acomodo
+                      ? 'Llegá al régimen… mido en $_quedan s'
+                      : 'Midiendo · quedan $_quedan s',
+                  style: t.textTheme.headlineSmall?.copyWith(
+                    color: _fase == _Fase.midiendo
+                        ? t.colorScheme.primary
+                        : null,
+                  ),
+                  textAlign: TextAlign.center,
                 ),
-                textAlign: TextAlign.center,
-              ),
               const SizedBox(height: 24),
               Text(
                 _sinMicrofono
