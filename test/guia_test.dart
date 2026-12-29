@@ -49,7 +49,37 @@ final _fichas = [
     'bloqueada': true,
     'pag': ['90-3'],
   },
-  {'id': 'z', 'tipo': 'de-otro-siglo', 'titulo': 'No se entiende'},
+  {'id': 'z', 'titulo': 'No se entiende: no dice qué es'},
+  {
+    'id': 's-uno',
+    'tipo': 'servicio',
+    'sistema': 'motor',
+    'titulo': 'Cambiar el aceite inventado',
+    'cada': {
+      'km': 10000,
+      'meses': 12,
+      'duro': {'km': 5000, 'meses': 6},
+    },
+    'lleva': ['3 litros de nada'],
+    'avisos': ['Está caliente.'],
+    'pasos': ['Vaciar', 'Llenar'],
+    'comprobar': ['Que no pierda'],
+    'nuestra': true,
+  },
+  {
+    'id': 'm-uno',
+    'tipo': 'cambio',
+    'titulo': 'Ponerle algo',
+    'estado': 'Idea',
+    'medir': [
+      ['La altura de prueba', 'v-uno'],
+      ['El ancho', ''],
+    ],
+    'toca': [
+      ['motor', 'Se mueve la zaranda'],
+    ],
+    'vuelta': ['Sacarlo'],
+  },
 ];
 final _paginas = [
   {
@@ -85,11 +115,33 @@ final _paginas = [
     'x': 'raw material',
   },
 ];
+
+/// Las mismas, en castellano. La 90-10 no está: se muestra la original.
+final _castellano = [
+  {
+    'p': '90-2',
+    'h': 'abc12345',
+    't': ['CIRCUITO DEL CUENTAVUELTAS'],
+    'x': 'Cambiar el pico de prueba.',
+    'g': {'Z99999': 'ECM Tablero'},
+  },
+];
 final _indice = jsonEncode({
   'terminos': {'injector': 'inyector', 'tachometer': 'cuentavueltas'},
   'tipos': {'electrico': 'diagrama eléctrico'},
+  'nombres': {'motor': 'Motor'},
+  'clases': [
+    ['codigo', 'Códigos de falla', 'codigo', 'diagnostico'],
+    ['servicio', 'Servicios', 'servicio', 'servicio'],
+    ['cambio', 'Modificaciones', 'cambio', 'cambio'],
+    ['valor', 'Valores normales', 'valor', 'consulta'],
+    ['prueba', 'Pruebas que mueven algo', 'prueba', 'consulta'],
+  ],
   'partes': [
     {'id': 'guia-motor', 'h': 'a1'},
+  ],
+  'castellano': [
+    {'id': 'es-texto-90-0', 'h': 'c1'},
   ],
   'textos': [
     {'id': 'texto-90-0', 'h': 'b1'},
@@ -100,6 +152,7 @@ Guia _guia() => Guia.deJson(
   indice: _indice,
   partes: [jsonEncode(_fichas)],
   textos: [jsonEncode(_paginas)],
+  castellano: [jsonEncode(_castellano)],
 );
 
 /// Una base de mentira: anota lo que le piden.
@@ -114,6 +167,13 @@ class _Base {
     },
     'manual/indice': {
       'json': {'stringValue': _indice},
+    },
+    'manual/es-texto-90-0': {
+      'gz': {
+        'bytesValue': base64Encode(
+          gzip.encode(utf8.encode(jsonEncode(_castellano))),
+        ),
+      },
     },
     'manual/texto-90-0': {
       'gz': {
@@ -158,7 +218,13 @@ void main() {
   group('la forma', () {
     test('lo que no se entiende se saltea y no rompe', () {
       final g = _guia();
-      expect(g.fichas.map((f) => f.id), ['c-P1', 'v-uno', 'a-uno']);
+      expect(g.fichas.map((f) => f.id), [
+        'c-P1',
+        'v-uno',
+        'a-uno',
+        's-uno',
+        'm-uno',
+      ]);
       expect(g.pagina('90-2')!.figuras.map((f) => f.numero), ['Z99999']);
       expect(g.ficha('a-uno')!.bloqueada, isTrue);
     });
@@ -182,7 +248,7 @@ void main() {
       () {
         Ficha f(String id, String s) => Ficha(
           id: id,
-          tipo: TipoDeFicha.codigo,
+          tipo: 'codigo',
           sistema: s,
           titulo: id,
           codigo: 'P9992',
@@ -192,11 +258,7 @@ void main() {
           fichas: [f('a', 'otro'), f('b', 'nuevo'), f('c', 'motor')],
         );
         expect(g.codigo('P9992')!.id, 'c');
-        expect(g.porSistema(TipoDeFicha.codigo).keys, [
-          'Motor',
-          'Otro',
-          'nuevo',
-        ]);
+        expect(g.porSistema('codigo').keys, ['Motor', 'Otro', 'nuevo']);
         expect(Guia(fichas: [f('a', 'x')]).codigo('P9992')!.id, 'a');
       },
     );
@@ -231,7 +293,7 @@ void main() {
       expect((await a.cargar()).vacia, isTrue);
       expect(await a.sincronizar(), (cambio: true, falla: null));
       final g = await a.cargar();
-      expect(g.fichas, hasLength(3));
+      expect(g.fichas, hasLength(5));
       expect(g.paginas, hasLength(3));
       b.pedidos.clear();
       expect(await a.sincronizar(), (cambio: false, falla: null));
@@ -243,7 +305,7 @@ void main() {
       final a = AlmacenDeGuia(carpeta: dir, leer: b.leer);
       expect(await a.sincronizar(), (cambio: true, falla: 'no deja'));
       final g = await a.cargar();
-      expect(g.fichas, hasLength(3));
+      expect(g.fichas, hasLength(5));
       expect(g.paginas, isEmpty);
       expect(g.buscar('cuentavueltas').fichas, isNotEmpty);
     });
@@ -273,19 +335,78 @@ void main() {
         expect((await a.pagina('91-3')).png, [3, 2, 3]);
         await a.pagina('91-3');
         expect(b.pedidos, ['manual/p-91-3']);
-        final todas = [for (var i = 0; i < 20; i++) '91-$i'];
+        final todas = [for (var i = 0; i < 20; i++) Pagina(numero: '91-$i')];
         final corte = await a.bajarTodas(todas, sigue: (n, _) => n < 6);
         expect(corte, (bajadas: 6, falla: null));
         final resto = await a.bajarTodas(todas, sigue: (_, _) => true);
         expect(resto, (bajadas: 13, falla: null));
-        expect(todas.every(a.tienePagina), isTrue);
+        expect(todas.every((x) => a.tienePagina(x.numero)), isTrue);
         expect(
-          (await a.bajarTodas(['91-99'], sigue: (_, _) => true)).falla,
+          (await a.bajarTodas(const [
+            Pagina(numero: '91-99'),
+          ], sigue: (_, _) => true)).falla,
           'no está',
         );
       },
     );
+
+    test('la página en castellano y la original no se pisan, y una traducción '
+        'corregida se baja de nuevo', () async {
+      final b = _Base();
+      Map<String, dynamic> png(int n) => {
+        'png': {
+          'bytesValue': base64Encode([n]),
+        },
+      };
+      b.docs['manual/p-90-2'] = png(1);
+      b.docs['manual/e-90-2'] = png(2);
+      b.docs['manual/e-90-21'] = png(9);
+      final a = AlmacenDeGuia(carpeta: dir, leer: b.leer);
+      expect((await a.pagina('90-2', es: 'aa')).png, [2]);
+      expect((await a.pagina('90-2')).png, [1]);
+      expect((await a.pagina('90-21', es: 'zz')).png, [9]);
+      b.docs['manual/e-90-2'] = png(3);
+      expect((await a.pagina('90-2', es: 'aa')).png, [2]);
+      expect(a.tienePagina('90-2', es: 'bb'), isFalse);
+      expect((await a.pagina('90-2', es: 'bb')).png, [3]);
+      expect(a.tienePagina('90-2', es: 'aa'), isFalse);
+      expect(a.tienePagina('90-2'), isTrue);
+      expect(a.tienePagina('90-21', es: 'zz'), isTrue);
+    });
   });
+
+  test('en castellano se muestra, y en el idioma del manual se cita', () {
+    final g = _guia(), p = g.pagina('90-2')!;
+    expect(p.titulosAVer, ['CIRCUITO DEL CUENTAVUELTAS']);
+    expect(p.titulos, ['TACHOMETER CIRCUIT']);
+    expect(p.es, 'abc12345');
+    expect(p.figuras.single.enCastellano, 'ECM Tablero');
+    expect(g.pagina('90-10')!.es, '');
+    expect(g.pagina('90-10')!.titulosAVer, ['LAST PAGE']);
+    expect(g.buscar('pico').paginas.single.numero, '90-2');
+    expect(g.buscar('tablero').figuras.single.numero, 'Z99999');
+    expect(g.buscar('replace').paginas.single.numero, '90-2');
+  });
+
+  test(
+    'los tipos y los sistemas los manda la base; sin ellos, los de antes',
+    () {
+      final g = _guia();
+      expect(g.deModo(Modo.servicio).single.nombre, 'Servicios');
+      expect(g.sistema('motor'), 'Motor');
+      expect(g.buscar('zaranda').fichas.single.id, 'm-uno');
+      final vieja = Guia.deJson(
+        indice: jsonEncode({'terminos': <String, String>{}}),
+        partes: [jsonEncode(_fichas)],
+      );
+      expect(vieja.deModo(Modo.diagnostico), isNotEmpty);
+      expect(vieja.claseDe(vieja.ficha('s-uno')!).modo, Modo.consulta);
+      expect(g.ficha('m-uno')!.lista, [
+        ('La altura de prueba', 'v-uno'),
+        ('El ancho', ''),
+      ]);
+    },
+  );
 
   test('leer un documento entra una sola vez para muchos', () async {
     var entradas = 0;
@@ -353,7 +474,7 @@ void main() {
       Canvas(r).drawColor(const Color(0xFFFFFFFF), BlendMode.src);
       final im = await r.endRecording().toImage(60, 85);
       final d = await im.toByteData(format: ui.ImageByteFormat.png);
-      b.docs['manual/p-90-2'] = {
+      b.docs['manual/p-90-2'] = b.docs['manual/e-90-2'] = {
         'png': {'bytesValue': base64Encode(Uint8List.sublistView(d!))},
       };
     });
@@ -374,8 +495,14 @@ void main() {
       ),
     );
     await espera();
-    expect(find.text('Códigos de falla'), findsOneWidget);
-    expect(find.text('Motor'), findsOneWidget);
+    expect(find.text('¿Qué le pasa?'), findsOneWidget);
+    expect(find.text('Servicio'), findsOneWidget);
+    expect(find.text('Libreta'), findsNothing);
+    await t.scrollUntilVisible(
+      find.text('Motor'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
 
     await t.enterText(find.byType(TextField), 'cuentavueltas');
     await espera();

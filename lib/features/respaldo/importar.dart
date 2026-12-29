@@ -95,6 +95,8 @@ const List<String> tablasSueltas = [
   'pruebas_sensor',
   // `sitd-45`: una calibración es de la camioneta, no de un viaje.
   'calibraciones',
+  // `sitd-64`: lo que se le hizo a la camioneta.
+  'intervenciones',
 ];
 
 /// Qué tablas viajan, y por qué `ajustes` no.
@@ -151,6 +153,8 @@ const Map<String, List<String>> llaveNatural = {
   // El tipo y el instante: nadie empieza dos calibraciones del mismo tipo en
   // el mismo milisegundo.
   'calibraciones': ['tipo', 'inicio'],
+  // El instante en que se anotó: se escriben a mano, de a una.
+  'intervenciones': ['t'],
 };
 
 /// Cuánto hay de cada cosa. Es lo que se le muestra a Mauro de los dos lados
@@ -338,13 +342,26 @@ RevisionRespaldo revisarRespaldo({required Base viva, required String ruta}) {
       'cargas',
       'pruebas_sensor',
       'calibraciones',
+      'intervenciones',
     ]) {
       // sitd-51: de una carga cuenta también la marca de lleno o parcial,
       // que se puede corregir después: corregida acá, la nube tiene que
       // enterarse.
-      final llave = tabla == 'cargas'
-          ? [...llaveNatural[tabla]!, 'tanque_lleno']
-          : llaveNatural[tabla]!;
+      // sitd-64: y una intervención cambia mientras está abierta.
+      final llave = [
+        ...llaveNatural[tabla]!,
+        ...switch (tabla) {
+          'cargas' => const ['tanque_lleno'],
+          'intervenciones' => const [
+            'hecho',
+            'odo',
+            'nota',
+            'puntos',
+            'resultado',
+          ],
+          _ => const <String>[],
+        },
+      ];
       final campos = llave.join(', ');
       Set<String> de(Database d) {
         try {

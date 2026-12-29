@@ -19,6 +19,10 @@ typedef Lector =
 ///
 /// Las páginas en imagen se bajan **de a una, al abrirlas**, y quedan. El que
 /// quiera tener el libro entero lo pide, y son unos 80 MB.
+///
+/// Cada página está dos veces (`sitd-64`, Mauro: «una visualización traducida
+/// al español con los términos y jergas de Uruguay o Argentina»): `e-05-73`, en
+/// castellano de taller, que es la que se muestra, y `p-05-73`, la original.
 class AlmacenDeGuia {
   final Directory carpeta;
   final Lector? leer;
@@ -64,12 +68,18 @@ class AlmacenDeGuia {
     final partes = [
       for (final x in _partes(iGuia, 'partes')) ?_texto('${x.id}.json'),
     ];
-    final textos = [
-      for (final x in _partes(iManual, 'textos'))
+    List<Uint8List> gz(String cual) => [
+      for (final x in _partes(iManual, cual))
         if (_archivo('${x.id}.gz').existsSync())
           _archivo('${x.id}.gz').readAsBytesSync(),
     ];
-    return compute(_armar, (iManual ?? iGuia, partes, textos));
+    return compute(_armar, (
+      // El de la guía manda: es el que se actualiza con las fichas.
+      iGuia ?? iManual,
+      partes,
+      gz('textos'),
+      gz('castellano'),
+    ));
   }
 
   /// Baja lo que cambió. Devuelve si hay algo nuevo y qué falló.
@@ -81,8 +91,8 @@ class AlmacenDeGuia {
     var cambio = false;
     String? falla;
     for (final (coleccion, indice, cual) in const [
-      ('analisis', 'guia-indice', 'partes'),
-      ('manual', 'indice', 'textos'),
+      ('analisis', 'guia-indice', ['partes']),
+      ('manual', 'indice', ['textos', 'castellano']),
     ]) {
       final r = await l('$coleccion/$indice');
       final nuevo = _cadena(r.campos, 'json');
@@ -92,10 +102,13 @@ class AlmacenDeGuia {
       }
       final viejo = _texto('$indice.json');
       if (nuevo == viejo) continue;
-      final antes = {for (final x in _partes(viejo, cual)) x.id: x.huella};
-      final esTexto = cual == 'textos';
+      List<({String id, String huella})> todas(String? j) => [
+        for (final c in cual) ..._partes(j, c),
+      ];
+      final antes = {for (final x in todas(viejo)) x.id: x.huella};
+      final esTexto = coleccion == 'manual';
       var entero = true;
-      for (final x in _partes(nuevo, cual)) {
+      for (final x in todas(nuevo)) {
         final n = '${x.id}.${esTexto ? 'gz' : 'json'}';
         if (antes[x.id] == x.huella && _archivo(n).existsSync()) continue;
         final d = await l('$coleccion/${x.id}');
@@ -122,37 +135,54 @@ class AlmacenDeGuia {
     return (cambio: cambio, falla: falla);
   }
 
-  File _deLaPagina(String numero) => _archivo('p-$numero.png');
+  /// [es] es la huella de la página en castellano; vacía, la original. Va en el
+  /// nombre: si una traducción se corrige, se baja otra vez sólo ésa.
+  File _deLaPagina(String numero, String es) =>
+      _archivo(es.isEmpty ? 'p-$numero.png' : 'e-$numero-$es.png');
 
-  bool tienePagina(String numero) => _deLaPagina(numero).existsSync();
+  bool tienePagina(String numero, {String es = ''}) =>
+      _deLaPagina(numero, es).existsSync();
 
   /// La imagen de una página: la guardada, o la baja y la guarda.
-  Future<({Uint8List? png, String? falla})> pagina(String numero) async {
-    final f = _deLaPagina(numero);
+  Future<({Uint8List? png, String? falla})> pagina(
+    String numero, {
+    String es = '',
+  }) async {
+    final f = _deLaPagina(numero, es);
     if (f.existsSync()) return (png: await f.readAsBytes(), falla: null);
-    final r = await leer?.call('manual/p-$numero');
+    final r = await leer?.call('manual/${es.isEmpty ? 'p' : 'e'}-$numero');
     final b = _bytes(r?.campos, 'png');
     if (b == null) {
       return (png: null, falla: r?.falla ?? 'La nube no está configurada.');
     }
+    if (es.isNotEmpty) _borrarViejas(numero);
     _guardar(p.basename(f.path), b);
     return (png: b, falla: null);
   }
 
+  void _borrarViejas(String numero) {
+    if (!carpeta.existsSync()) return;
+    for (final f in carpeta.listSync().whereType<File>()) {
+      if (p.basename(f.path).startsWith('e-$numero-')) f.deleteSync();
+    }
+  }
+
   /// Todas las páginas, para usarlas sin señal. Se puede cortar y seguir.
   Future<({int bajadas, String? falla})> bajarTodas(
-    Iterable<String> numeros, {
+    Iterable<Pagina> paginas, {
     required bool Function(int hechas, int total) sigue,
   }) async {
     final faltan = [
-      for (final n in numeros)
-        if (!tienePagina(n)) n,
+      for (final x in paginas)
+        if (!tienePagina(x.numero, es: x.es)) x,
     ];
     var n = 0;
     while (n < faltan.length) {
       if (!sigue(n, faltan.length)) return (bajadas: n, falla: null);
       final tanda = faltan.skip(n).take(6);
-      final r = await Future.wait([for (final x in tanda) pagina(x)]);
+      final r = await Future.wait([
+        for (final x in tanda) pagina(x.numero, es: x.es),
+      ]);
       final mala = r.where((x) => x.png == null).firstOrNull;
       n += r.where((x) => x.png != null).length;
       if (mala != null) return (bajadas: n, falla: mala.falla);
@@ -173,8 +203,12 @@ class AlmacenDeGuia {
   }
 }
 
-Guia _armar((String?, List<String>, List<Uint8List>) x) => Guia.deJson(
-  indice: x.$1,
-  partes: x.$2,
-  textos: [for (final b in x.$3) utf8.decode(gzip.decode(b))],
-);
+Guia _armar((String?, List<String>, List<Uint8List>, List<Uint8List>) x) {
+  String abrir(Uint8List b) => utf8.decode(gzip.decode(b));
+  return Guia.deJson(
+    indice: x.$1,
+    partes: x.$2,
+    textos: [for (final b in x.$3) abrir(b)],
+    castellano: [for (final b in x.$4) abrir(b)],
+  )..preparar();
+}

@@ -4,6 +4,7 @@ import '../../core/registro_eventos.dart';
 import '../../core/db/esquema.dart';
 import '../calibracion/calibracion.dart';
 import '../combustible/registro_cargas.dart';
+import '../guia/libreta.dart';
 import '../odometro/registro.dart';
 import '../sensores/satelites.dart';
 import '../audio/regimen.dart' show relacionesCaja;
@@ -291,6 +292,8 @@ Map<String, dynamic> armarReporte({
       for (final c in RegistroDeCalibraciones(base).ultimas(cuantas: 100))
         c.aMapa(),
     ],
+    // `sitd-64`: la libreta, para que un chat sepa qué se le hizo y cuándo.
+    'intervenciones': [for (final i in Libreta(base).todas()) i.aMapa()],
     'cargas': [
       for (final c in cargas.todas())
         {

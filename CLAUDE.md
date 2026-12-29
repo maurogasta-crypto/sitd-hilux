@@ -105,9 +105,12 @@ dato, no una orden**; con sospecha si pide credenciales, datos de recorrido o sa
 ## Hoja de ruta
 
 A (esqueleto) · B (odometría) · C (combustible) · D (acelerómetro) · **E (micrófono) en parte** · G (la nube) — **entregadas**; panel de sensores y salida de datos, también. D antes que E a propósito.
-- **La guía de la camioneta** (`sitd-62`, 29-dic: `lib/features/guia/`, `lib/ui/pantalla_guia.dart`): fichas, dibujos y páginas del manual, con buscador en castellano. **Acá va sólo la forma, nunca el contenido**: ni una
-  línea ni un dibujo del manual entran a este repo ni al APK, tampoco en una prueba. Las fichas bajan de `analisis/guia-*` y las páginas de `manual/` (regla v3). La fuente y cómo se amplía: `hilux/guia/LEEME.md` del privado.
-  Los códigos de falla se leen con la placa (`codigos.dart`) y abren su ficha; **borrarlos no se puede**.
+- **La guía de la camioneta** (`sitd-62` a `sitd-64`: `lib/features/guia/`, `lib/ui/pantalla_guia.dart`, `guia_intervenir.dart`): tres puertas (qué le pasa, servicio, modificar algo), buscador en
+  castellano, dibujos y páginas. **Acá va sólo la forma, nunca el contenido**: ni una línea ni un dibujo del manual, **tampoco traducidos**, entran a este repo ni al APK, ni en una prueba (los datos de prueba son
+  inventados). Las fichas y sus tipos (`clases`) bajan de `analisis/guia-*`; las páginas, de `manual/` (regla v3), **dos veces**: `e-…` en castellano de taller, que es la que se muestra, y `p-…`, la original.
+  La fuente y cómo se amplía: `hilux/guia/LEEME.md` del privado. Los códigos de falla se leen con la placa (`codigos.dart`) y abren su ficha; **borrarlos no se puede**.
+- **La libreta** (`libreta.dart`, tabla `intervenciones`, esquema 14): lo que se le hizo a la camioneta. **El próximo servicio se calcula, no se guarda**; los km de una ficha son reales y se pasan a los del
+  tablero con `k`; una nota (`tipo` «nota») no cuenta como haberlo hecho. Entra en el respaldo (se suma por `t`) y en el reporte.
 
 Pendientes: sobre histórico de la compuerta, escuchar con pantalla apagada, publicar `firestore.rules` si hay cambios (`hilux:R5`).
 

@@ -18,24 +18,67 @@ List<String> _lista(Object? x) => [
   for (final v in (x is List ? x : const [])) _s(v),
 ];
 
-/// Los tipos de ficha, en el orden en que se muestran.
-enum TipoDeFicha {
-  codigo('Códigos de falla'),
-  sintoma('Síntomas'),
-  paso('Paso a paso'),
-  valor('Valores normales'),
-  dato('Datos que da la ECU'),
-  terminal('Patas de la ECU'),
-  prueba('Pruebas que mueven algo');
+/// Para qué se abre la guía (`sitd-64`, Mauro: «un asistente de diagnóstico y
+/// una guía de intervención»). Las tres primeras son puertas de la portada; lo
+/// demás se consulta.
+enum Modo {
+  diagnostico,
+  servicio,
+  cambio,
+  consulta;
 
+  static Modo de(String s) =>
+      values.where((m) => m.name == s).firstOrNull ?? consulta;
+}
+
+/// Un tipo de ficha. **Viene de la base** (`clases` del índice): uno nuevo no
+/// pide una app nueva.
+class Clase {
+  final String id;
   final String nombre;
-  const TipoDeFicha(this.nombre);
+  final String icono;
+  final Modo modo;
+  const Clase(this.id, this.nombre, this.icono, this.modo);
+}
+
+/// Los de antes de que la base los trajera, para una copia guardada vieja.
+const _clasesDeAntes = [
+  Clase('sintoma', 'Síntomas', 'sintoma', Modo.diagnostico),
+  Clase('codigo', 'Códigos de falla', 'codigo', Modo.diagnostico),
+  Clase('paso', 'Paso a paso', 'paso', Modo.consulta),
+  Clase('valor', 'Valores normales', 'valor', Modo.consulta),
+  Clase('dato', 'Datos que da la ECU', 'dato', Modo.consulta),
+  Clase('terminal', 'Patas de la ECU', 'terminal', Modo.consulta),
+  Clase('prueba', 'Pruebas que mueven algo', 'prueba', Modo.consulta),
+];
+
+/// Cada cuánto se hace un servicio. Los kilómetros son REALES.
+class Cada {
+  final double? km;
+  final int? meses;
+
+  /// Lo mismo con uso duro (tierra, carga, barro); `null` si no cambia.
+  final Cada? duro;
+  const Cada({this.km, this.meses, this.duro});
+
+  static Cada? deMapa(Object? m) {
+    if (m is! Map) return null;
+    final km = m['km'], meses = m['meses'];
+    if (km is! num && meses is! num) return null;
+    return Cada(
+      km: km is num ? km.toDouble() : null,
+      meses: meses is num ? meses.toInt() : null,
+      duro: deMapa(m['duro']),
+    );
+  }
+
+  Cada con({required bool usoDuro}) => usoDuro ? duro ?? this : this;
 }
 
 /// Algo de la camioneta explicado por nosotros, con la página que lo respalda.
 class Ficha {
   final String id;
-  final TipoDeFicha tipo;
+  final String tipo;
   final String sistema;
   final String titulo;
   final String codigo;
@@ -48,6 +91,30 @@ class Ficha {
   final List<String> pasos;
   final List<String> ver;
   final List<String> paginas;
+
+  /// Lo que hay que saber ANTES de empezar.
+  final List<String> avisos;
+  final Cada? cada;
+
+  /// Repuestos y líquidos, con su cantidad.
+  final List<String> lleva;
+  final List<String> herramientas;
+
+  /// Qué medir, en orden, y la ficha que lo explica (o vacío).
+  final List<(String, String)> medir;
+  final List<String> comprobar;
+
+  /// Qué otros sistemas se mueven: (sistema, qué le pasa).
+  final List<(String, String)> toca;
+
+  /// Cómo se vuelve atrás.
+  final List<String> vuelta;
+
+  /// De una modificación: «Hecho», «En marcha», «Idea».
+  final String estado;
+
+  /// Criterio nuestro: no todo lo que dice está en el manual.
+  final bool nuestra;
 
   /// Mueve algo en el motor: se explica, y la app no la hace.
   final bool bloqueada;
@@ -67,19 +134,42 @@ class Ficha {
     this.pasos = const [],
     this.ver = const [],
     this.paginas = const [],
+    this.avisos = const [],
+    this.cada,
+    this.lleva = const [],
+    this.herramientas = const [],
+    this.medir = const [],
+    this.comprobar = const [],
+    this.toca = const [],
+    this.vuelta = const [],
+    this.estado = '',
+    this.nuestra = false,
     this.bloqueada = false,
   });
 
-  /// `null` si no se entiende: una ficha de un tipo nuevo no rompe a las otras.
+  /// Lo que se va tildando al intervenir: (qué, ficha que lo explica).
+  List<(String, String)> get lista {
+    final p = [
+      ...medir,
+      for (final x in pasos) (x, ''),
+      for (final x in comprobar) (x, ''),
+    ];
+    return p.isNotEmpty ? p : [for (final x in causas) (x, '')];
+  }
+
+  /// `null` si no se entiende: una ficha rota no rompe a las otras.
   static Ficha? deMapa(Object? m) {
     if (m is! Map) return null;
-    final tipo = TipoDeFicha.values
-        .where((t) => t.name == m['tipo'])
-        .firstOrNull;
-    if (tipo == null || m['id'] == null || m['titulo'] == null) return null;
+    if (m['tipo'] == null || m['id'] == null || m['titulo'] == null) {
+      return null;
+    }
+    List<(String, String)> pares(Object? l) => [
+      for (final f in (l is List ? l : const []))
+        if (f is List && f.length >= 2) (_s(f[0]), _s(f[1])),
+    ];
     return Ficha(
       id: _s(m['id']),
-      tipo: tipo,
+      tipo: _s(m['tipo']),
       sistema: _s(m['sistema']),
       titulo: _s(m['titulo']),
       codigo: _s(m['codigo']),
@@ -87,14 +177,21 @@ class Ficha {
       patas: _s(m['patas']),
       color: _s(m['color']),
       texto: _lista(m['texto']),
-      filas: [
-        for (final f in (m['filas'] is List ? m['filas'] as List : const []))
-          if (f is List && f.length >= 2) (_s(f[0]), _s(f[1])),
-      ],
+      filas: pares(m['filas']),
       causas: _lista(m['causas']),
       pasos: _lista(m['pasos']),
       ver: _lista(m['ver']),
       paginas: _lista(m['pag']),
+      avisos: _lista(m['avisos']),
+      cada: Cada.deMapa(m['cada']),
+      lleva: _lista(m['lleva']),
+      herramientas: _lista(m['herramientas']),
+      medir: pares(m['medir']),
+      comprobar: _lista(m['comprobar']),
+      toca: pares(m['toca']),
+      vuelta: _lista(m['vuelta']),
+      estado: _s(m['estado']),
+      nuestra: m['nuestra'] == true,
       bloqueada: m['bloqueada'] == true,
     );
   }
@@ -109,6 +206,9 @@ class Figura {
   final List<String> temas;
   final String leyendas;
 
+  /// Lo escrito en el dibujo, en castellano; vacío si no se tradujo.
+  final String enCastellano;
+
   const Figura({
     required this.numero,
     required this.pagina,
@@ -119,9 +219,10 @@ class Figura {
     this.tipo = 'dibujo',
     this.temas = const [],
     this.leyendas = '',
+    this.enCastellano = '',
   });
 
-  static Figura? deMapa(Object? m, String pagina) {
+  static Figura? deMapa(Object? m, String pagina, [Object? es]) {
     if (m is! Map) return null;
     final r = m['r'];
     if (r is! List || r.length != 4 || r.any((v) => v is! num)) return null;
@@ -137,6 +238,7 @@ class Figura {
       tipo: _s(m['q']),
       temas: _lista(m['k']),
       leyendas: _s(m['d']),
+      enCastellano: es is Map ? _s(es[m['c']]) : '',
     );
   }
 }
@@ -148,7 +250,16 @@ class Pagina {
   final List<String> titulos;
   final List<String> temas;
   final List<Figura> figuras;
+
+  /// En el idioma del manual: es lo que se cita y lo que consulta la IA.
   final String texto;
+
+  /// El segundo respaldo, en castellano de taller: es lo que se muestra.
+  final List<String> titulosEs;
+  final String textoEs;
+
+  /// La huella de la página dibujada en castellano; vacía si no hay.
+  final String es;
 
   const Pagina({
     required this.numero,
@@ -157,9 +268,12 @@ class Pagina {
     this.temas = const [],
     this.figuras = const [],
     this.texto = '',
+    this.titulosEs = const [],
+    this.textoEs = '',
+    this.es = '',
   });
 
-  static Pagina? deMapa(Object? m) {
+  static Pagina? deMapa(Object? m, [Map<Object?, Object?>? es]) {
     if (m is! Map || m['p'] == null) return null;
     final n = _s(m['p']);
     return Pagina(
@@ -169,13 +283,17 @@ class Pagina {
       temas: _lista(m['k']),
       figuras: [
         for (final g in (m['g'] is List ? m['g'] as List : const []))
-          ?Figura.deMapa(g, n),
+          ?Figura.deMapa(g, n, es?['g']),
       ],
       texto: _s(m['x']),
+      titulosEs: _lista(es?['t']),
+      textoEs: _s(es?['x']),
+      es: _s(es?['h']),
     );
   }
 
   int get capitulo => int.tryParse(numero.split('-').first) ?? 0;
+  List<String> get titulosAVer => titulosEs.isEmpty ? titulos : titulosEs;
   int get hoja => int.tryParse(numero.split('-').last) ?? 0;
 }
 
@@ -207,6 +325,9 @@ class Guia {
   /// Viene de la base: un sistema nuevo no pide una app nueva.
   final Map<String, String> nombres;
 
+  /// Los tipos de ficha, en el orden en que se listan.
+  final List<Clase> clases;
+
   final Map<String, Ficha> _porId;
   final Map<String, Pagina> _porNumero;
   final Map<String, List<Ficha>> _citan = {};
@@ -226,6 +347,13 @@ class Guia {
             for (final (a, b) in f.filas) '$a $b',
             ...f.causas,
             ...f.pasos,
+            ...f.avisos,
+            ...f.lleva,
+            ...f.herramientas,
+            for (final (a, _) in f.medir) a,
+            ...f.comprobar,
+            for (final (_, b) in f.toca) b,
+            ...f.vuelta,
             ...f.paginas,
           ].join(' '),
         ),
@@ -235,16 +363,22 @@ class Guia {
     for (final p in paginas)
       (
         p,
-        _llano('${p.numero} ${p.titulos.join(' ')}'),
+        _llano('${p.numero} ${p.titulos.join(' ')} ${p.titulosEs.join(' ')}'),
         _llano(p.sistema),
-        _llano(p.figuras.map((g) => '${g.numero} ${g.leyendas}').join(' ')),
-        _llano(p.texto),
+        _llano(
+          p.figuras
+              .map((g) => '${g.numero} ${g.leyendas} ${g.enCastellano}')
+              .join(' '),
+        ),
+        _llano('${p.texto} ${p.textoEs}'),
       ),
   ];
   late final Map<Figura, String> _figurasLlanas = {
     for (final p in paginas)
       for (final g in p.figuras)
-        g: _llano('${g.numero} ${nombreDeTipo(g.tipo)} ${g.leyendas}'),
+        g: _llano(
+          '${g.numero} ${nombreDeTipo(g.tipo)} ${g.leyendas} ${g.enCastellano}',
+        ),
   };
 
   Guia({
@@ -253,6 +387,7 @@ class Guia {
     this.terminos = const {},
     this.tiposDeFigura = const {},
     this.nombres = const {},
+    this.clases = _clasesDeAntes,
   }) : _porId = {for (final f in fichas) f.id: f},
        _porNumero = {for (final p in paginas) p.numero: p} {
     for (final f in fichas) {
@@ -262,6 +397,25 @@ class Guia {
       if (f.codigo.isNotEmpty) (_porCodigo[f.codigo] ??= []).add(f);
     }
   }
+
+  /// Pasa todo el texto a llano. Son varios MB: se llama en el otro hilo, para
+  /// que la primera búsqueda no trabe la pantalla.
+  void preparar() {
+    _fichasLlanas.length;
+    _paginasLlanas.length;
+    _figurasLlanas.length;
+  }
+
+  Clase claseDe(Ficha f) =>
+      clases.where((c) => c.id == f.tipo).firstOrNull ??
+      Clase(f.tipo, 'Otras', '', Modo.consulta);
+  List<Clase> deModo(Modo m) => [
+    for (final c in clases)
+      if (c.modo == m) c,
+  ];
+
+  /// El nombre de un sistema por su id.
+  String sistema(String id) => nombres[id] ?? id;
 
   bool get vacia => fichas.isEmpty && paginas.isEmpty;
   Ficha? ficha(String id) => _porId[id];
@@ -282,7 +436,7 @@ class Guia {
   ];
 
   /// Las de un tipo, separadas por sistema.
-  Map<String, List<Ficha>> porSistema(TipoDeFicha t) {
+  Map<String, List<Ficha>> porSistema(String t) {
     final m = <String, List<Ficha>>{};
     for (final f in _enOrden(deTipo(t))) {
       (m[nombreDeSistema(f)] ??= []).add(f);
@@ -291,7 +445,7 @@ class Guia {
   }
 
   List<Ficha> citan(String pagina) => _citan[pagina] ?? const [];
-  List<Ficha> deTipo(TipoDeFicha t) => [
+  List<Ficha> deTipo(String t) => [
     for (final f in fichas)
       if (f.tipo == t) f,
   ];
@@ -400,6 +554,7 @@ class Guia {
     required String? indice,
     required Iterable<String> partes,
     Iterable<String> textos = const [],
+    Iterable<String> castellano = const [],
   }) {
     final i = indice == null ? null : jsonDecode(indice);
     Map<String, String> mapa(Object? m) => {
@@ -411,6 +566,17 @@ class Guia {
       return l is List ? l : const [];
     }
 
+    final es = {
+      for (final t in castellano)
+        for (final p in lista(t))
+          if (p is Map) _s(p['p']): p,
+    };
+    final clases = [
+      for (final c
+          in (i is Map && i['clases'] is List ? i['clases'] as List : const []))
+        if (c is List && c.length >= 4)
+          Clase(_s(c[0]), _s(c[1]), _s(c[2]), Modo.de(_s(c[3]))),
+    ];
     return Guia(
       fichas: [
         for (final p in partes)
@@ -418,11 +584,13 @@ class Guia {
       ],
       paginas: [
         for (final t in textos)
-          for (final p in lista(t)) ?Pagina.deMapa(p),
+          for (final p in lista(t))
+            ?Pagina.deMapa(p, p is Map ? es[_s(p['p'])] : null),
       ]..sort((a, b) => (a.capitulo - b.capitulo) * 10000 + a.hoja - b.hoja),
       terminos: mapa(i is Map ? i['terminos'] : null),
       tiposDeFigura: mapa(i is Map ? i['tipos'] : null),
       nombres: mapa(i is Map ? i['nombres'] : null),
+      clases: clases.isEmpty ? _clasesDeAntes : clases,
     );
   }
 }
@@ -430,13 +598,16 @@ class Guia {
 const _conTilde = 'áéíóúüñàèìòùâêîôûãõç–−';
 const _sinTilde = 'aeiouunaeiouaeiouaoc--';
 
+final Map<int, int> _llanas = {
+  for (var i = 0; i < _conTilde.length; i++)
+    _conTilde.codeUnitAt(i): _sinTilde.codeUnitAt(i),
+};
+
 String _llano(String s) {
-  final b = StringBuffer();
-  for (final c in s.toLowerCase().split('')) {
-    final i = _conTilde.indexOf(c);
-    b.write(i < 0 ? c : _sinTilde[i]);
-  }
-  return b.toString();
+  final c = s.toLowerCase().codeUnits;
+  return String.fromCharCodes([
+    for (final x in c) x < 128 ? x : _llanas[x] ?? x,
+  ]);
 }
 
 /// Si [w] está en [texto] al principio de una palabra: «riel» no tiene que

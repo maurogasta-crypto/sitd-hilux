@@ -8,7 +8,10 @@ import 'package:path_provider/path_provider.dart';
 
 import '../features/guia/almacen.dart';
 import '../features/guia/guia.dart';
+import '../features/guia/libreta.dart';
 import '../features/nube/servicio_nube.dart';
+
+part 'guia_intervenir.dart';
 
 /// Dónde queda la guía en el teléfono, con la base de Mauro atrás.
 Future<AlmacenDeGuia> almacenDeGuia(ServicioNube? nube) async {
@@ -19,21 +22,34 @@ Future<AlmacenDeGuia> almacenDeGuia(ServicioNube? nube) async {
   );
 }
 
-void _abrir(BuildContext context, Widget que) =>
+Future<void> _abrir(BuildContext context, Widget que) =>
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => que));
 
-/// La guía de la camioneta (`sitd-62`): un buscador arriba y, abajo, las
-/// fichas, los dibujos y las páginas del manual.
+/// La guía de la camioneta (`sitd-62`): un buscador arriba y, abajo, tres
+/// puertas (`sitd-64`) —qué le pasa, servicio, modificar algo—, lo que quedó
+/// abierto, la libreta, y para consultar, las fichas y el manual.
 class PantallaGuia extends StatefulWidget {
   final Future<AlmacenDeGuia> Function() almacen;
 
   /// Con qué arranca el buscador: un código de falla, por ejemplo.
   final String buscar;
 
-  const PantallaGuia({super.key, required this.almacen, this.buscar = ''});
+  /// Lo que se le hizo a la camioneta. Sin libreta la guía se lee igual.
+  final Libreta? libreta;
 
-  PantallaGuia.deLaNube(ServicioNube? nube, {super.key, this.buscar = ''})
-    : almacen = (() => almacenDeGuia(nube));
+  const PantallaGuia({
+    super.key,
+    required this.almacen,
+    this.buscar = '',
+    this.libreta,
+  });
+
+  PantallaGuia.deLaNube(
+    ServicioNube? nube, {
+    super.key,
+    this.buscar = '',
+    this.libreta,
+  }) : almacen = (() => almacenDeGuia(nube));
 
   @override
   State<PantallaGuia> createState() => _PantallaGuiaState();
@@ -105,10 +121,10 @@ class _PantallaGuiaState extends State<PantallaGuia> {
     _cortar = false;
     setState(() => _bajando = 'Bajando el manual…');
     final r = await a.bajarTodas(
-      _guia.paginas.map((x) => x.numero),
+      _guia.paginas,
       sigue: (n, total) {
         if (mounted) {
-          setState(() => _bajando = 'Bajando el manual: \$n de \$total');
+          setState(() => _bajando = 'Bajando el manual: $n de $total');
         }
         return mounted && !_cortar;
       },
@@ -129,7 +145,13 @@ class _PantallaGuiaState extends State<PantallaGuia> {
     );
   }
 
-  _Contexto get _c => _Contexto(_guia, _almacen!);
+  _Contexto get _c => _Contexto(_guia, _almacen!, widget.libreta);
+
+  /// Abre y, al volver, repinta: lo tildado cambia la portada.
+  Future<void> _ir(Widget que) async {
+    await _abrir(context, que);
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -213,51 +235,119 @@ class _PantallaGuiaState extends State<PantallaGuia> {
     );
   }
 
-  List<Widget> _portada(ThemeData t) => [
-    for (final tipo in TipoDeFicha.values)
-      if (_guia.deTipo(tipo) case final l when l.isNotEmpty)
-        ListTile(
-          leading: Icon(_iconoDe(tipo)),
-          title: Text(tipo.nombre),
-          trailing: Text('${l.length}'),
-          onTap: () => _abrir(
-            context,
-            _Lista(
-              titulo: tipo.nombre,
-              hijos: [
-                for (final s in _guia.porSistema(tipo).entries) ...[
-                  if (s.value.length < l.length)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                      child: Text(s.key, style: t.textTheme.titleMedium),
-                    ),
-                  for (final f in s.value) _FilaDeFicha(f, _c),
-                ],
-              ],
+  List<Widget> _portada(ThemeData t) {
+    final l = widget.libreta;
+    final abiertas = l?.abiertas() ?? const <Intervencion>[];
+    Widget seccion(String s) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Text(s, style: t.textTheme.titleMedium),
+    );
+    Widget puerta(Modo m, IconData icono, String titulo, String dice) =>
+        _guia.deModo(m).every((c) => _guia.deTipo(c.id).isEmpty)
+        ? const SizedBox.shrink()
+        : Card(
+            margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 6,
+              ),
+              leading: Icon(icono, size: 32),
+              title: Text(titulo, style: t.textTheme.titleLarge),
+              subtitle: Text(dice),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _ir(
+                m == Modo.servicio
+                    ? _PantallaServicio(_c)
+                    : _Lista(titulo: titulo, hijos: _deModo(m, t)),
+              ),
             ),
-          ),
-        ),
-    if (_guia.paginas.isNotEmpty) ...[
-      const Divider(),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-        child: Text('El manual', style: t.textTheme.titleMedium),
+          );
+    return [
+      puerta(
+        Modo.diagnostico,
+        Icons.troubleshoot,
+        '¿Qué le pasa?',
+        'Un síntoma o un código, y qué mirar en orden.',
       ),
-      for (final e in _guia.sistemas.entries)
+      puerta(
+        Modo.servicio,
+        Icons.build_outlined,
+        'Servicio',
+        l == null || _guia.vacia
+            ? 'Qué toca, con qué y cómo.'
+            : _resumenDeServicio(_guia, l),
+      ),
+      puerta(
+        Modo.cambio,
+        Icons.construction,
+        'Modificar algo',
+        'Lo que ya tiene, lo que querés hacerle y qué más se mueve.',
+      ),
+      if (abiertas.isNotEmpty) ...[
+        seccion('Quedó abierto'),
+        for (final i in abiertas)
+          _FilaDeIntervencion(i, _c, alVolver: () => setState(() {})),
+      ],
+      if (l != null)
         ListTile(
-          leading: const Icon(Icons.menu_book_outlined),
-          title: Text(e.key),
-          trailing: Text('${e.value.length} pág.'),
-          onTap: () => _abrir(
-            context,
-            _Lista(
-              titulo: e.key,
-              hijos: [for (final x in e.value) _FilaDePagina(x, _c)],
+          leading: const Icon(Icons.history_edu),
+          title: const Text('Libreta'),
+          subtitle: const Text('Todo lo que le hiciste y lo que anotaste'),
+          onTap: () => _ir(_PantallaLibreta(_c)),
+        ),
+      if (_guia.deModo(Modo.consulta).any((c) => _guia.deTipo(c.id).isNotEmpty))
+        seccion('Para consultar'),
+      for (final c in _guia.deModo(Modo.consulta))
+        if (_guia.deTipo(c.id) case final f when f.isNotEmpty)
+          ListTile(
+            leading: Icon(_iconoDe(c.icono)),
+            title: Text(c.nombre),
+            trailing: Text('${f.length}'),
+            onTap: () => _ir(_Lista(titulo: c.nombre, hijos: _deClase(c, t))),
+          ),
+      if (_guia.paginas.isNotEmpty) ...[
+        seccion('El manual'),
+        for (final e in _guia.sistemas.entries)
+          ListTile(
+            leading: const Icon(Icons.menu_book_outlined),
+            title: Text(e.key),
+            trailing: Text('${e.value.length} pág.'),
+            onTap: () => _ir(
+              _Lista(
+                titulo: e.key,
+                hijos: [for (final x in e.value) _FilaDePagina(x, _c)],
+              ),
             ),
           ),
+      ],
+    ];
+  }
+
+  List<Widget> _deModo(Modo m, ThemeData t) => [
+    for (final c in _guia.deModo(m))
+      if (_guia.deTipo(c.id).isNotEmpty) ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+          child: Text(c.nombre, style: t.textTheme.titleLarge),
         ),
-    ],
+        ..._deClase(c, t),
+      ],
   ];
+
+  List<Widget> _deClase(Clase c, ThemeData t) {
+    final s = _guia.porSistema(c.id);
+    return [
+      for (final e in s.entries) ...[
+        if (s.length > 1)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            child: Text(e.key, style: t.textTheme.titleMedium),
+          ),
+        for (final f in e.value) _FilaDeFicha(f, _c),
+      ],
+    ];
+  }
 
   List<Widget> _resultados(Hallazgos h, ThemeData t) => [
     if (h.nada)
@@ -308,17 +398,24 @@ class _PantallaGuiaState extends State<PantallaGuia> {
 class _Contexto {
   final Guia guia;
   final AlmacenDeGuia almacen;
-  const _Contexto(this.guia, this.almacen);
+  final Libreta? libreta;
+  const _Contexto(this.guia, this.almacen, this.libreta);
 }
 
-IconData _iconoDe(TipoDeFicha t) => switch (t) {
-  TipoDeFicha.codigo => Icons.warning_amber,
-  TipoDeFicha.sintoma => Icons.sick_outlined,
-  TipoDeFicha.paso => Icons.checklist,
-  TipoDeFicha.valor => Icons.straighten,
-  TipoDeFicha.dato => Icons.speed,
-  TipoDeFicha.terminal => Icons.cable,
-  TipoDeFicha.prueba => Icons.lock_outline,
+/// El dibujito de un tipo. El nombre viene de la base; uno que esta versión no
+/// conoce lleva uno común.
+IconData _iconoDe(String t) => switch (t) {
+  'codigo' => Icons.warning_amber,
+  'sintoma' => Icons.sick_outlined,
+  'servicio' => Icons.build_outlined,
+  'cambio' => Icons.construction,
+  'mapa' => Icons.hub_outlined,
+  'paso' => Icons.checklist,
+  'valor' => Icons.straighten,
+  'dato' => Icons.speed,
+  'terminal' => Icons.cable,
+  'prueba' => Icons.lock_outline,
+  _ => Icons.article_outlined,
 };
 
 class _Lista extends StatelessWidget {
@@ -344,11 +441,16 @@ class _FilaDeFicha extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListTile(
-    leading: Icon(_iconoDe(ficha.tipo)),
+    leading: Icon(_iconoDe(c.guia.claseDe(ficha).icono)),
     title: Text(
       ficha.codigo.isEmpty ? ficha.titulo : '${ficha.codigo} · ${ficha.titulo}',
     ),
-    subtitle: Text(ficha.patas.isEmpty ? ficha.tipo.nombre : ficha.patas),
+    subtitle: Text(
+      [
+        ficha.patas.isEmpty ? c.guia.claseDe(ficha).nombre : ficha.patas,
+        if (ficha.estado.isNotEmpty) ficha.estado,
+      ].join(' · '),
+    ),
     onTap: () => _abrir(context, _PantallaFicha(ficha, c)),
   );
 }
@@ -391,10 +493,10 @@ class _FilaDePagina extends StatelessWidget {
           ? pagina.sistema
           : _mayuscula(pagina.temas.take(3).join(', ')),
     ),
-    subtitle: pagina.titulos.isEmpty
+    subtitle: pagina.titulosAVer.isEmpty
         ? null
         : Text(
-            pagina.titulos.take(2).join(' / '),
+            pagina.titulosAVer.take(2).join(' / '),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
@@ -402,145 +504,37 @@ class _FilaDePagina extends StatelessWidget {
   );
 }
 
-class _PantallaFicha extends StatelessWidget {
-  final Ficha f;
-  final _Contexto c;
-  const _PantallaFicha(this.f, this.c);
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context);
-    final figuras = c.guia.figurasDe(f);
-    Widget titulo(String s) => Padding(
-      padding: const EdgeInsets.only(top: 16, bottom: 4),
-      child: Text(s, style: t.textTheme.titleMedium),
-    );
-    return Scaffold(
-      appBar: AppBar(title: Text(f.codigo.isEmpty ? f.tipo.nombre : f.codigo)),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
-        children: [
-          Text(f.titulo, style: t.textTheme.headlineSmall),
-          if (f.original.isNotEmpty)
-            Text(f.original, style: t.textTheme.bodySmall),
-          if (f.patas.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                [
-                  f.patas,
-                  if (f.color.isNotEmpty) 'cable ${f.color}',
-                ].join(' · '),
-                style: t.textTheme.titleSmall,
-              ),
-            ),
-          if (f.bloqueada)
-            Card(
-              color: t.colorScheme.tertiaryContainer,
-              margin: const EdgeInsets.only(top: 12),
-              child: const ListTile(
-                leading: Icon(Icons.lock_outline),
-                title: Text('Bloqueada'),
-                subtitle: Text(
-                  'Mueve algo en el motor. La app la explica y no la hace.',
-                ),
-              ),
-            ),
-          for (final x in f.texto)
-            Padding(padding: const EdgeInsets.only(top: 10), child: Text(x)),
-          if (f.filas.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            for (final (a, b) in f.filas) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: Text(a, style: t.textTheme.bodySmall)),
-                    const SizedBox(width: 12),
-                    Expanded(child: Text(b, style: t.textTheme.titleSmall)),
-                  ],
-                ),
-              ),
-              const Divider(height: 1),
-            ],
-          ],
-          if (f.causas.isNotEmpty) ...[
-            titulo('Qué puede ser'),
-            for (final x in f.causas) Text('• $x'),
-          ],
-          if (f.pasos.isNotEmpty) ...[
-            titulo('Cómo se hace'),
-            for (final (i, x) in f.pasos.indexed)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text('${i + 1}. $x'),
-              ),
-          ],
-          if (f.ver.isNotEmpty) ...[
-            titulo('Mirá también'),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final id in f.ver)
-                  if (c.guia.ficha(id) case final o?)
-                    ActionChip(
-                      label: Text(o.codigo.isEmpty ? o.titulo : o.codigo),
-                      onPressed: () => _abrir(context, _PantallaFicha(o, c)),
-                    ),
-              ],
-            ),
-          ],
-          titulo('En el manual'),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final x in f.paginas)
-                ActionChip(
-                  avatar: const Icon(Icons.menu_book_outlined, size: 18),
-                  label: Text(x),
-                  onPressed: () => _abrir(context, _PantallaPagina(x, c)),
-                ),
-            ],
-          ),
-          if (figuras.isNotEmpty) ...[
-            titulo('Dibujos'),
-            for (final g in figuras.take(12))
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.image_outlined),
-                title: Text(_tituloDe(g, c.guia)),
-                subtitle: Text('${g.numero} · página ${g.pagina}'),
-                onTap: () => _abrir(context, _PantallaFigura(g, c)),
-              ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 /// La imagen de una página, entera o recortada a un dibujo.
 class _Imagen extends StatefulWidget {
   final String pagina;
   final Figura? figura;
   final AlmacenDeGuia almacen;
-  const _Imagen(this.pagina, this.almacen, {super.key, this.figura});
+
+  /// La huella de la página en castellano; vacía, la original.
+  final String es;
+  const _Imagen(
+    this.pagina,
+    this.almacen, {
+    super.key,
+    this.figura,
+    this.es = '',
+  });
 
   @override
   State<_Imagen> createState() => _ImagenState();
 }
 
 class _ImagenState extends State<_Imagen> {
-  late Future<({Uint8List? png, String? falla})> _png = widget.almacen.pagina(
-    widget.pagina,
-  );
+  late Future<({Uint8List? png, String? falla})> _png = _pedir();
+
+  Future<({Uint8List? png, String? falla})> _pedir() =>
+      widget.almacen.pagina(widget.pagina, es: widget.es);
 
   @override
   void didUpdateWidget(_Imagen vieja) {
     super.didUpdateWidget(vieja);
-    if (vieja.pagina != widget.pagina) {
-      _png = widget.almacen.pagina(widget.pagina);
+    if (vieja.pagina != widget.pagina || vieja.es != widget.es) {
+      _png = _pedir();
     }
   }
 
@@ -564,9 +558,7 @@ class _ImagenState extends State<_Imagen> {
                   textAlign: TextAlign.center,
                 ),
                 TextButton(
-                  onPressed: () => setState(
-                    () => _png = widget.almacen.pagina(widget.pagina),
-                  ),
+                  onPressed: () => setState(() => _png = _pedir()),
                   child: const Text('Probar otra vez'),
                 ),
               ],
@@ -623,32 +615,69 @@ class _Recorte extends StatelessWidget {
   );
 }
 
-class _PantallaFigura extends StatelessWidget {
+/// Entre la página en castellano, que es la que se muestra, y la original.
+class _Idioma extends StatelessWidget {
+  final bool original;
+  final VoidCallback alTocar;
+  const _Idioma({required this.original, required this.alTocar});
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    icon: const Icon(Icons.translate, size: 18),
+    label: Text(original ? 'Ver en castellano' : 'Ver el original en inglés'),
+    onPressed: alTocar,
+  );
+}
+
+class _PantallaFigura extends StatefulWidget {
   final Figura g;
   final _Contexto c;
   const _PantallaFigura(this.g, this.c);
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(g.numero),
-      actions: [
-        TextButton(
-          onPressed: () => _abrir(context, _PantallaPagina(g.pagina, c)),
-          child: Text('Página ${g.pagina}'),
-        ),
-      ],
-    ),
-    body: Column(
-      children: [
-        Expanded(child: _Imagen(g.pagina, c.almacen, figura: g)),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Text(_tituloDe(g, c.guia)),
-        ),
-      ],
-    ),
-  );
+  State<_PantallaFigura> createState() => _PantallaFiguraState();
+}
+
+class _PantallaFiguraState extends State<_PantallaFigura> {
+  bool _original = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = widget.g, c = widget.c;
+    final es = c.guia.pagina(g.pagina)?.es ?? '';
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(g.numero),
+        actions: [
+          TextButton(
+            onPressed: () => _abrir(context, _PantallaPagina(g.pagina, c)),
+            child: Text('Página ${g.pagina}'),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: _Imagen(
+              g.pagina,
+              c.almacen,
+              figura: g,
+              es: _original ? '' : es,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+            child: Text(_tituloDe(g, c.guia)),
+          ),
+          if (es.isNotEmpty)
+            _Idioma(
+              original: _original,
+              alTocar: () => setState(() => _original = !_original),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _PantallaPagina extends StatefulWidget {
@@ -662,6 +691,7 @@ class _PantallaPagina extends StatefulWidget {
 
 class _PantallaPaginaState extends State<_PantallaPagina> {
   late String _numero = widget.numero;
+  bool _original = false;
 
   @override
   Widget build(BuildContext context) {
@@ -693,8 +723,18 @@ class _PantallaPaginaState extends State<_PantallaPagina> {
       body: Column(
         children: [
           Expanded(
-            child: _Imagen(_numero, widget.c.almacen, key: ValueKey(_numero)),
+            child: _Imagen(
+              _numero,
+              widget.c.almacen,
+              key: ValueKey(_numero),
+              es: _original ? '' : x?.es ?? '',
+            ),
           ),
+          if (x != null && x.es.isNotEmpty)
+            _Idioma(
+              original: _original,
+              alTocar: () => setState(() => _original = !_original),
+            ),
           if (citan.isNotEmpty)
             SizedBox(
               height: 52,

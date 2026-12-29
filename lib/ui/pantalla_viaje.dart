@@ -17,6 +17,7 @@ import '../core/db/base.dart';
 import '../core/registro_eventos.dart';
 import '../features/nube/cola.dart';
 import '../features/nube/credencial.dart';
+import '../features/guia/libreta.dart';
 import '../features/nube/servicio_nube.dart';
 import '../features/sensores/satelites.dart';
 import '../features/odometro/pantalla_despierta.dart';
@@ -548,7 +549,10 @@ class _PantallaViajeState extends State<PantallaViaje> {
           PopupMenuButton<String>(
             tooltip: 'Diagnóstico',
             onSelected: (que) => _ir(switch (que) {
-              'guia' => PantallaGuia.deLaNube(widget.nube),
+              'guia' => PantallaGuia.deLaNube(
+                widget.nube,
+                libreta: Libreta(widget.base),
+              ),
               'sensores' => PantallaSensores(
                 servicio: widget.servicio,
                 satelites: widget.satelites,
@@ -635,6 +639,7 @@ class _PantallaViajeState extends State<PantallaViaje> {
                             builder: (_) => PantallaGuia.deLaNube(
                               widget.nube,
                               buscar: codigo,
+                              libreta: Libreta(widget.base),
                             ),
                           ),
                         ),

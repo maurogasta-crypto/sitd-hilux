@@ -13,7 +13,7 @@
 library;
 
 /// Versión del esquema. Es la que queda escrita en `PRAGMA user_version`.
-const int versionEsquema = 13;
+const int versionEsquema = 14;
 
 /// Cada elemento son las sentencias que llevan el esquema de la versión
 /// `índice` a la `índice + 1`. Nunca se edita una migración ya publicada: se
@@ -342,6 +342,30 @@ const List<List<String>> migraciones = [
     ''',
     // Lo que se busca es «las que no subieron», en orden.
     'CREATE INDEX idx_grabaciones_subida ON grabaciones (subida, t)',
+  ],
+  // 13 → 14 (`sitd-64`, Mauro: «un asistente de diagnóstico y una guía de
+  // intervención»): la LIBRETA — cada servicio, arreglo o modificación, con lo
+  // que se fue tildando. `ficha` es el id de la ficha de la guía, y el título
+  // va copiado: si mañana la ficha cambia, lo hecho sigue diciendo qué fue.
+  // `hecho` NULL = todavía abierta. `odo` es lo que marcaba el TABLERO.
+  // `puntos` es un JSON: [{q: qué, id: ficha, e: bien|mal|'', n: nota}].
+  [
+    '''
+    CREATE TABLE intervenciones (
+      id        INTEGER PRIMARY KEY AUTOINCREMENT,
+      ficha     TEXT    NOT NULL,
+      titulo    TEXT    NOT NULL,
+      tipo      TEXT    NOT NULL,
+      sistema   TEXT    NOT NULL DEFAULT '',
+      t         INTEGER NOT NULL,
+      hecho     INTEGER,
+      odo       REAL,
+      nota      TEXT    NOT NULL DEFAULT '',
+      puntos    TEXT    NOT NULL DEFAULT '[]',
+      resultado TEXT    NOT NULL DEFAULT ''
+    )
+    ''',
+    'CREATE INDEX idx_intervenciones_ficha ON intervenciones (ficha, hecho)',
   ],
 ];
 
