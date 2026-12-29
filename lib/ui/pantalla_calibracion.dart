@@ -12,6 +12,7 @@ import '../features/vibracion/fuente_vibracion.dart';
 import '../features/vibracion/rueda.dart';
 import '../features/vibracion/ventana.dart';
 import 'formato.dart';
+import 'pantalla_ecu.dart';
 
 /// La pantalla de CALIBRACIÓN (`sitd-45`).
 ///
@@ -404,6 +405,26 @@ class _PantallaCalibracionState extends State<PantallaCalibracion> {
                     setState(() {});
                   },
                 ),
+            ],
+          ),
+          // sitd-60: la corrección por cilindro que da la ECU.
+          _Tarjeta(
+            titulo: '5 · Leer la ECU: los cuatro inyectores',
+            hijos: [
+              const Text(
+                'La propia ECU sabe qué cilindro rinde distinto. Con la placa '
+                'enchufada al conector de diagnóstico, la app lo va a leer '
+                'sola. Todavía falta la placa: por ahora se puede probar con '
+                'una ECU simulada.',
+              ),
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const PantallaEcu()),
+                ),
+                icon: const Icon(Icons.memory),
+                label: const Text('Ver cómo va a ser'),
+              ),
             ],
           ),
           _Tarjeta(

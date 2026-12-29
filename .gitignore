@@ -57,3 +57,6 @@ app.*.map.json
 *.jks
 *.keystore
 key.properties
+
+# La placa (PlatformIO)
+placa/.pio/

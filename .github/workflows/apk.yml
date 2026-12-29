@@ -66,6 +66,13 @@ jobs:
       - name: Banco de pruebas
         run: flutter test --reporter expanded
 
+      # El programa de la placa: la lógica, sin placa. Compilarlo entero para
+      # el ESP32 se hace a mano con `pio run` (ver placa/platformio.ini).
+      - name: Banco de la placa
+        run: >
+          g++ -std=c++17 -Wall -Wextra -Werror -I placa/lib/kline
+          placa/prueba/prueba.cpp -o /tmp/prueba_placa && /tmp/prueba_placa
+
       # ── LA FIRMA ─────────────────────────────────────────────────────────
       # El keystore NO está en el repositorio y no puede estarlo: es público.
       # Llega por Secrets, cargados por Mauro a mano — un chat nunca pide el
