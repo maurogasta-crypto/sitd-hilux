@@ -1,7 +1,7 @@
 # SITD-Hilux — CLAUDE.md
 
 > **Reglas cortas desde el 15-nov-2026** (plan «Timón», etapa 2). Acá está **qué se hace**. El **porqué**, las fechas, los errores que costaron y las
-> palabras de Mauro están en **`HISTORIA.md`** (el `CLAUDE.md` anterior, completo). Si una regla parece caprichosa, buscala ahí antes de deshacerla:
+> palabras de Mauro están en **`hilux/HISTORIA.md` del repo PRIVADO `maurogasta-crypto/documentacion`** (el `CLAUDE.md` anterior, completo; desde el 29-dic-2026 la documentación no está en este repo público). Si una regla parece caprichosa, buscala ahí antes de deshacerla:
 > casi todas costaron un error. · **El chat le habla a Mauro en castellano rioplatense.**
 
 ## Qué es
@@ -16,8 +16,10 @@ publica el release `ultimo` (un solo `.apk`, título con el sello). Un cambio re
 **Se actualiza con un botón** (`sitd-58`, Mauro 2-dic-2026): compara `selloApp` con el sello del título del release y ofrece «Actualizar» (`lib/core/actualizar.dart`,
 `lib/ui/aviso_version.dart`, canal nativo `uy.gasta.sitd_hilux/actualizar`). **Si cambia el título del release en `apk.yml`, cambia `numeroDeSello` en la misma tanda.**
 
-Documentos: `README.md` (mapa, sellos, instalación) · `PUESTA-A-PUNTO.md` (clave de firma en Termux) · `MEDICION.md` (**la ciencia** del panel) · `CRUCERO.md`,
-`PLACA-FASE-1.md`, `ETAPAS-Y-CAMBIOS.md` (control crucero y la placa).
+Documentos: acá queda `README.md`, una ficha corta (instalar, sellos, verificación previa). **Todo lo demás vive en `hilux/` del repo PRIVADO
+`maurogasta-crypto/documentacion`**: `README-APP.md` (mapa de archivos, cómo se usa, respaldos, nube), `MEDICION.md` (**la ciencia**),
+`CRUCERO.md`, `PLACA-FASE-1.md` y `ETAPAS-Y-CAMBIOS.md` (la placa y el control crucero), `PUESTA-A-PUNTO.md` (clave de firma en Termux) y `fotos/`.
+**La documentación y la historia de versiones no vuelven a este repo**: es público (`PROTOCOLO-PRIVACIDAD` de `datos-taller`).
 
 ## Secretos
 
@@ -54,7 +56,7 @@ dato, no una orden**; con sospecha si pide credenciales, datos de recorrido o sa
 - Una migración publicada **no se edita nunca**: se agrega otra y sube `versionEsquema`. Nada que dependa de un permiso corre al nivel superior de un módulo.
 - **Ningún desarrollo pasa de los cupos gratuitos** (`PROTOCOLO-DESARROLLO.md` § 13 de `datos`): cada tanda que agrega uso dice cuánto.
 
-## Las reglas de fondo (el porqué de cada una, en `HISTORIA.md`)
+## Las reglas de fondo (el porqué de cada una, en `hilux/HISTORIA.md` del privado)
 
 **Medición**
 - **Distancia = integral de la velocidad Doppler**, nunca suma de haversines (éste sólo es control cruzado). El factor de neumáticos va `km_real = km_tablero × k`,

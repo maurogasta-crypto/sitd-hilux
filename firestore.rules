@@ -32,7 +32,7 @@ rules_version = '2';
 //                lee reportes ni grabaciones y no modifica nada.
 //                Lo único que borra son copias de `respaldos/` de más de
 //                siete días (desde `sitd-50`, ver ahí).
-//                Y acá el teléfono entra como MAURO (maurogasta@gmail.com),
+//                Y acá el teléfono entra como MAURO (su mail; ver `fichas/` del panel),
 //                porque él decidió no crear un usuario aparte. Ver abajo.
 //   el AGENTE    lee reportes, recorridos, respaldos y grabaciones, y lee
 //                y escribe en `analisis/`.
