@@ -84,6 +84,8 @@ class EcuSimulada implements FuenteDeEcu {
     final numero = p.length > 1 ? p[1] : 0;
     final cuerpo = switch ((p[0], numero)) {
       (0x3E, _) => const <int>[],
+      // Un código guardado, inventado, y el relleno.
+      (0x03, _) => const [0x00, 0x93, 0x00, 0x00, 0x00, 0x00],
       // Las listas de lo que tiene.
       (0x21, 0x00) when toyota => const [0x08, 0x18, 0x00, 0x01],
       (0x21, 0x20) when toyota => const [0x20, 0x00, 0x00, 0x01],

@@ -34,6 +34,7 @@ import 'formato.dart';
 import 'pantalla_combustible.dart';
 import 'pantalla_diagnostico.dart';
 import 'pantalla_respaldo.dart';
+import 'pantalla_guia.dart';
 import 'pantalla_sensores.dart';
 import 'pantalla_vibracion.dart';
 
@@ -547,6 +548,7 @@ class _PantallaViajeState extends State<PantallaViaje> {
           PopupMenuButton<String>(
             tooltip: 'Diagnóstico',
             onSelected: (que) => _ir(switch (que) {
+              'guia' => PantallaGuia.deLaNube(widget.nube),
               'sensores' => PantallaSensores(
                 servicio: widget.servicio,
                 satelites: widget.satelites,
@@ -573,6 +575,14 @@ class _PantallaViajeState extends State<PantallaViaje> {
               ),
             }),
             itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'guia',
+                child: ListTile(
+                  leading: Icon(Icons.menu_book),
+                  title: Text('Guía de la camioneta'),
+                  subtitle: Text('Fallas, valores y el manual'),
+                ),
+              ),
               PopupMenuItem(
                 value: 'sensores',
                 child: ListTile(
@@ -620,6 +630,14 @@ class _PantallaViajeState extends State<PantallaViaje> {
                       builder: (_) => PantallaCalibracion(
                         base: widget.base,
                         hayViajeMidiendo: e.midiendo,
+                        alTocarCodigo: (c, codigo) => Navigator.of(c).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => PantallaGuia.deLaNube(
+                              widget.nube,
+                              buscar: codigo,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   );

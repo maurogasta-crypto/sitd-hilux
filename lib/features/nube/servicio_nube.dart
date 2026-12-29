@@ -175,6 +175,21 @@ class ServicioNube {
 
   bool get configurada => guarda.configurada;
 
+  /// Lee un documento de la base, para la guía (`sitd-62`).
+  Future<({Map<String, dynamic>? campos, String? falla, int? codigo})> leer(
+    String ruta,
+  ) async {
+    final c = guarda.credencial;
+    if (c == null) {
+      return (
+        campos: null,
+        falla: 'Todavía no está configurada la nube.',
+        codigo: null,
+      );
+    }
+    return subida.leerDocumento(credencial: c, ruta: ruta, sesion: sesion);
+  }
+
   /// Intenta subir lo que haya pendiente.
   ///
   /// **No lanza y no bloquea nada importante.** Se llama al abrir la

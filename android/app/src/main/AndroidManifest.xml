@@ -83,7 +83,9 @@
     <application
         android:label="SITD Hilux"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:fullBackupContent="@xml/respaldo_viejo"
+        android:dataExtractionRules="@xml/respaldo">
         <receiver android:name=".InstalarReceiver" android:exported="false"/>
         <activity
             android:name=".MainActivity"

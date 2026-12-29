@@ -580,6 +580,61 @@ class Subida {
     }
   }
 
+  /// Lee UN documento (`sitd-62`): lo usa la guía, para las fichas y las
+  /// páginas del manual. [ruta] es `coleccion/id`.
+  ///
+  /// La llave de entrada se guarda en memoria 45 minutos: bajar el manual
+  /// entero son mil documentos, y no hace falta entrar mil veces.
+  Future<({Map<String, dynamic>? campos, String? falla, int? codigo})>
+  leerDocumento({
+    required Credencial credencial,
+    required String ruta,
+    GuardaDeSesion? sesion,
+  }) async {
+    final ahora = DateTime.now();
+    var token = _tokenDeLectura;
+    if (token == null || ahora.isAfter(_tokenHasta)) {
+      final t = await _tokenPara(credencial, sesion);
+      if (t.falla != null) return (campos: null, falla: t.falla, codigo: null);
+      token = _tokenDeLectura = t.valor!;
+      _tokenHasta = ahora.add(const Duration(minutes: 45));
+    }
+    try {
+      final r = await cliente
+          .get(
+            Uri.parse('${_documentos(credencial)}$ruta'),
+            headers: {'Authorization': 'Bearer $token'},
+          )
+          .timeout(espera);
+      if (r.statusCode == 200) {
+        final m = jsonDecode(r.body);
+        final c = m is Map ? m['fields'] : null;
+        return (
+          campos: c is Map<String, dynamic> ? c : const <String, dynamic>{},
+          falla: null,
+          codigo: 200,
+        );
+      }
+      if (r.statusCode == 401) _tokenDeLectura = null;
+      return (
+        campos: null,
+        falla: switch (r.statusCode) {
+          403 =>
+            'La base no deja leer «${ruta.split('/').first}»: falta publicar '
+                'las reglas nuevas.',
+          404 => 'Todavía no está en la base.',
+          _ => 'La base contestó ${r.statusCode}.',
+        },
+        codigo: r.statusCode,
+      );
+    } catch (e) {
+      return (campos: null, falla: 'Sin señal para bajarlo.', codigo: null);
+    }
+  }
+
+  String? _tokenDeLectura;
+  DateTime _tokenHasta = DateTime(0);
+
   String _documentos(Credencial c) =>
       'https://firestore.googleapis.com/v1/projects/'
       '${c.proyecto}/databases/(default)/documents/';

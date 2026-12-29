@@ -10,6 +10,7 @@ import '../features/calibracion/calibracion.dart';
 import '../features/ecu/bloques.dart';
 import '../features/ecu/buscar.dart';
 import '../features/ecu/cargador.dart';
+import '../features/ecu/codigos.dart';
 import '../features/ecu/ecu_simulada.dart';
 import '../features/ecu/fuente_ecu.dart';
 import '../features/ecu/lectura.dart';
@@ -31,9 +32,13 @@ class PantallaEcu extends StatefulWidget {
   /// Que la pantalla no se apague mientras trabaja. El banco pone otra.
   final Future<void> Function({required bool enable}) prender;
 
+  /// Abre la guía buscando un código. Sin él, el código se muestra y ya.
+  final void Function(BuildContext context, String codigo)? alTocarCodigo;
+
   const PantallaEcu({
     super.key,
     this.registro,
+    this.alTocarCodigo,
     this.abrir = PuertoUsb.abrir,
     this.prender = WakelockPlus.toggle,
   });
@@ -54,6 +59,7 @@ class _PantallaEcuState extends State<PantallaEcu> {
   LecturaDeEcu? _lectura;
   bool _simulada = false;
   List<Cambio>? _cambios;
+  CodigosDeFalla? _codigos;
   final _senal = TextEditingController(text: 'el freno');
 
   @override
@@ -82,6 +88,7 @@ class _PantallaEcuState extends State<PantallaEcu> {
       _lectura = null;
       _simulada = false;
       _cambios = null;
+      _codigos = null;
     });
     _pantallaPrendida(true);
     String? dice;
@@ -181,6 +188,23 @@ class _PantallaEcuState extends State<PantallaEcu> {
             'Quedó guardado para corregir la cuenta.',
       null => 'Motor apagado: esta lectura no alcanza para saber la escala.',
     };
+  }
+
+  Future<String?> _leerCodigos(FuenteDeEcu ecu, {bool simulada = false}) async {
+    final inicio = DateTime.now().millisecondsSinceEpoch;
+    if (await ecu.conectar() == null) return _nadie;
+    _va('Preguntando por los códigos de falla…');
+    final c = await leerCodigos(ecu);
+    if (!simulada) _guardar(inicio, {'que': 'codigos', ...c.aMapa()});
+    if (c.callada) {
+      return 'La ECU no contestó a esa pregunta. Los códigos también se leen '
+          'sin aparato: está en la guía, en «Paso a paso».';
+    }
+    _codigos = c;
+    _simulada = simulada;
+    return c.guardados.isEmpty && c.pendientes.isEmpty
+        ? 'La ECU no tiene ningún código guardado.'
+        : null;
   }
 
   Future<Map<String, String>> _relevar(FuenteDeEcu ecu) async {
@@ -309,6 +333,14 @@ class _PantallaEcuState extends State<PantallaEcu> {
               icon: const Icon(Icons.play_arrow),
               label: const Text('Leer los cuatro inyectores'),
             ),
+            const SizedBox(height: 4),
+            FilledButton.tonalIcon(
+              onPressed: libre
+                  ? () => _hacer('Leyendo…', () => _conLaEcu(_leerCodigos))
+                  : null,
+              icon: const Icon(Icons.warning_amber),
+              label: const Text('Leer los códigos de falla'),
+            ),
             if (!libre) ...[
               const SizedBox(height: 16),
               Text(_haciendo!),
@@ -328,6 +360,7 @@ class _PantallaEcuState extends State<PantallaEcu> {
               ),
             ],
             if (l != null) ..._resultado(l, t),
+            if (_codigos case final x?) ..._losCodigos(x, t),
             for (final x in _cambios ?? const <Cambio>[]) Text('• $x'),
             const SizedBox(height: 24),
             const Divider(),
@@ -376,7 +409,9 @@ class _PantallaEcuState extends State<PantallaEcu> {
                   ? () => _hacer('Leyendo…', () async {
                       final ecu = EcuSimulada();
                       try {
-                        return await _leer(ecu, simulada: true);
+                        final dice = await _leer(ecu, simulada: true);
+                        await _leerCodigos(ecu, simulada: true);
+                        return dice;
                       } finally {
                         await ecu.cerrar();
                       }
@@ -394,6 +429,35 @@ class _PantallaEcuState extends State<PantallaEcu> {
       ),
     );
   }
+
+  List<Widget> _losCodigos(CodigosDeFalla x, TextTheme t) => [
+    const SizedBox(height: 16),
+    for (final (titulo, l) in [
+      ('Códigos guardados', x.guardados),
+      ('Vistos una vez, esperando repetirse', x.pendientes),
+    ])
+      if (l.isNotEmpty) ...[
+        Text(titulo, style: t.titleSmall),
+        for (final c in l)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.warning_amber),
+            title: Text(c),
+            subtitle: widget.alTocarCodigo == null
+                ? null
+                : const Text('Ver qué es y cómo se revisa'),
+            onTap: widget.alTocarCodigo == null
+                ? null
+                : () => widget.alTocarCodigo!(context, c),
+          ),
+      ],
+    if (x.sinComprobar && x.guardados.isNotEmpty)
+      Text(
+        'La ECU contestó en el idioma propio de Toyota y esa cuenta todavía no '
+        'está comprobada en esta camioneta: confirmalos con los parpadeos.',
+        style: t.bodySmall,
+      ),
+  ];
 
   List<Widget> _resultado(LecturaDeEcu l, TextTheme t) {
     final v = juzgar(l, escala: _simulada ? true : _escala);

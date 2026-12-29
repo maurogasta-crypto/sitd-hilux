@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- sitd-62: el manual bajado no entra en la copia que Android hace en Google: pesa, y se vuelve a bajar. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="guia/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="guia/" />
+    </device-transfer>
+</data-extraction-rules>

@@ -32,10 +32,14 @@ class PantallaCalibracion extends StatefulWidget {
   /// el micrófono para ella sola, y además se hace parado.
   final bool hayViajeMidiendo;
 
+  /// Abre la guía en un código de falla leído de la ECU (`sitd-62`).
+  final void Function(BuildContext context, String codigo)? alTocarCodigo;
+
   const PantallaCalibracion({
     super.key,
     required this.base,
     this.hayViajeMidiendo = false,
+    this.alTocarCodigo,
   });
 
   @override
@@ -423,7 +427,10 @@ class _PantallaCalibracionState extends State<PantallaCalibracion> {
                     ? null
                     : () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) => PantallaEcu(registro: _registro),
+                          builder: (_) => PantallaEcu(
+                            registro: _registro,
+                            alTocarCodigo: widget.alTocarCodigo,
+                          ),
                         ),
                       ),
                 icon: const Icon(Icons.memory),

@@ -130,12 +130,14 @@ void main() {
        `recorridos` pero de todos los viajes a la vez, y el costo está escrito
        al lado del bloque.
 
+       **`manual` entró con `sitd-62`**: es un libro, no un dato de nadie.
+
        La que no está es la que importa: `reportes`. */
     final lee = [
       for (final e in bloques.entries)
         if (leenDe(e.value).contains('esElTelefono')) e.key,
     ]..sort();
-    expect(lee, ['analisis', 'partes', 'recorridos', 'respaldos']);
+    expect(lee, ['analisis', 'manual', 'partes', 'recorridos', 'respaldos']);
   });
 
   test('el agente lee reportes, recorridos y respaldos, y no los pisa', () {

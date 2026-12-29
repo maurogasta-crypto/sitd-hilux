@@ -105,6 +105,10 @@ dato, no una orden**; con sospecha si pide credenciales, datos de recorrido o sa
 ## Hoja de ruta
 
 A (esqueleto) · B (odometría) · C (combustible) · D (acelerómetro) · **E (micrófono) en parte** · G (la nube) — **entregadas**; panel de sensores y salida de datos, también. D antes que E a propósito.
+- **La guía de la camioneta** (`sitd-62`, 29-dic: `lib/features/guia/`, `lib/ui/pantalla_guia.dart`): fichas, dibujos y páginas del manual, con buscador en castellano. **Acá va sólo la forma, nunca el contenido**: ni una
+  línea ni un dibujo del manual entran a este repo ni al APK, tampoco en una prueba. Las fichas bajan de `analisis/guia-*` y las páginas de `manual/` (regla v3). La fuente y cómo se amplía: `hilux/guia/LEEME.md` del privado.
+  Los códigos de falla se leen con la placa (`codigos.dart`) y abren su ficha; **borrarlos no se puede**.
+
 Pendientes: sobre histórico de la compuerta, escuchar con pantalla apagada, publicar `firestore.rules` si hay cambios (`hilux:R5`).
 
 ## Colaboración Multi-IA y protocolos
