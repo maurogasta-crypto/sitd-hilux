@@ -143,6 +143,19 @@ void main() {
     });
   });
 
+  test('la laptop lee la corrección igual que la app', () {
+    final p = File('placa/laptop/hilux.py').readAsStringSync();
+    expect(p, contains('ESCALA, CERO = $escalaCorreccion, 0x40'));
+    expect(ceroCorreccion, 0x40);
+    // La misma respuesta, con los cuatro donde dice la laptop.
+    for (final b in [bloquesToyota.first, bloquesViejos.first]) {
+      final donde = RegExp('"${b.clave}": (\\d+)').firstMatch(p)!.group(1)!;
+      final datos = List.filled(23, 0x40);
+      datos.setAll(int.parse(donde), [0x48, 0x39, 0x41, 0x40]);
+      expect(b.traducir([0, 0, ...datos])[Dato.correccion1], 1.25);
+    }
+  });
+
   group('traducir', () {
     test('captura: 48 39 41 40 es la corrección de los cuatro', () {
       final b = bloquesViejos.first;

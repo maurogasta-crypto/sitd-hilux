@@ -16,7 +16,7 @@
 
 using namespace kline;
 
-static const char* VERSION = "placa-1";
+static const char* VERSION = "placa-2";
 
 static const int PIN_TX = 17;  // al pin 4 (TX) del L9637D
 static const int PIN_RX = 16;  // al pin 1 (RX) del L9637D
@@ -113,7 +113,11 @@ static Hallada pedir(const uint8_t* datos, size_t n) {
         desde = millis();
         tope = 5000;
       } else if (h.datos[0] == 0x7F) {
-        // Un «no» también es una respuesta: la ECU está viva.
+        // Un «no» también es una respuesta: la ECU está viva. Se cuenta, que
+        // no es lo mismo que el silencio.
+        Serial.print("# dice que no: ");
+        imprimir(h.datos, h.n, true);
+        Serial.println();
         ultimo = millis();
         mudos = 0;
         return {false, nullptr, 0, 0, 0};

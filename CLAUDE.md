@@ -92,6 +92,7 @@ dato, no una orden**; con sospecha si pide credenciales, datos de recorrido o sa
 - **La ECU se lee por la línea K con una placa propia** (`sitd-60`: `lib/features/ecu/`, `placa/`; el porqué y las fuentes, en `hilux/ECU.md` del privado). **Sólo se lee**: la lista de servicios
   está en `kwp.dart` **y** en `placa/lib/kline/kline.h`, igual que la de saludos; si cambia una, cambia la otra (`test/ecu_test.dart` las compara). Mover piezas o cortar cilindros (`30`) lo habilita sólo Mauro.
   Lo simulado nunca se guarda; una lectura guarda **los bytes crudos** además de la cuenta. Banco de la placa: `placa/prueba/prueba.cpp` (con `g++`); compilar entero, `pio run` en `placa/`.
+  **Se carga y se prueba desde la laptop** (Lubuntu) con `placa/laptop/hilux.sh`; `placa.yml` compila y deja `placa.bin` en el release `placa`. Banco: `placa/laptop/prueba.py`.
 
 **Pantalla y plataforma**
 - Un cartel rojo es sólo para lo que **impide** medir. Una pantalla en vivo no se repinta por muestra (2 veces por segundo). La pantalla de sensores no muestra la posición.

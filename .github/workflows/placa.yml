@@ -1,0 +1,49 @@
+# Compila el programa del ESP32 y lo deja en el release «placa», de donde lo
+# baja placa/laptop/hilux.py. Sólo corre si cambia la placa.
+name: Placa
+
+on:
+  push:
+    branches: [main]
+    paths: ['placa/**', '.github/workflows/placa.yml']
+  workflow_dispatch:
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Herramientas
+        run: pip install -q platformio==6.2.0 esptool==5.0.2
+
+      - name: Bancos
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -I placa/lib/kline placa/prueba/prueba.cpp -o /tmp/prueba && /tmp/prueba
+          python placa/laptop/prueba.py
+
+      - name: Compilar
+        run: pio run -d placa
+
+      # Un solo archivo, que se graba desde el principio de la memoria.
+      - name: Juntar
+        run: |
+          B=placa/.pio/build/hilux
+          python -m esptool --chip esp32 merge-bin -o placa.bin \
+            0x1000 $B/bootloader.bin 0x8000 $B/partitions.bin \
+            0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
+            0x10000 $B/firmware.bin
+
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SELLO=$(sed -n 's/.*VERSION = "\(.*\)";/\1/p' placa/src/main.cpp)
+          gh release delete placa --yes --cleanup-tag || true
+          gh release create placa --prerelease --title "Programa de la placa · $SELLO" \
+            --notes "Lo baja solo \`placa/laptop/hilux.sh\`, opción 1. No es para el teléfono." placa.bin
