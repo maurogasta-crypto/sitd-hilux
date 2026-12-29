@@ -412,18 +412,22 @@ class _PantallaCalibracionState extends State<PantallaCalibracion> {
             titulo: '5 · Leer la ECU: los cuatro inyectores',
             hijos: [
               const Text(
-                'La propia ECU sabe qué cilindro rinde distinto. Con la placa '
-                'enchufada al conector de diagnóstico, la app lo va a leer '
-                'sola. Todavía falta la placa: por ahora se puede probar con '
-                'una ECU simulada.',
+                'La propia ECU sabe qué cilindro rinde distinto. Se lee con la '
+                'placa: de un lado al conector de diagnóstico y del otro al '
+                'teléfono, con un adaptador OTG. Desde acá también se le '
+                'carga el programa.',
               ),
               const SizedBox(height: 8),
               FilledButton.tonalIcon(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => const PantallaEcu()),
-                ),
+                onPressed: widget.hayViajeMidiendo
+                    ? null
+                    : () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => PantallaEcu(registro: _registro),
+                        ),
+                      ),
                 icon: const Icon(Icons.memory),
-                label: const Text('Ver cómo va a ser'),
+                label: const Text('Leer la ECU'),
               ),
             ],
           ),

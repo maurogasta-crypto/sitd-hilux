@@ -1,19 +1,42 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+import 'dart:io';
 
+import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+
+import '../features/calibracion/calibracion.dart';
 import '../features/ecu/bloques.dart';
+import '../features/ecu/buscar.dart';
+import '../features/ecu/cargador.dart';
 import '../features/ecu/ecu_simulada.dart';
 import '../features/ecu/fuente_ecu.dart';
 import '../features/ecu/lectura.dart';
+import '../features/ecu/placa.dart';
+import '../features/ecu/puerto.dart';
 
-/// Leer los cuatro inyectores de la ECU (`sitd-60`).
+/// La ECU desde el teléfono, con la placa enchufada por USB (`sitd-61`).
 ///
-/// Por ahora corre **sólo con la ECU simulada**: el cable USB con la placa
-/// entra cuando la placa exista. Lo simulado se dice en toda la pantalla y no
-/// se guarda: un número inventado en la base es peor que ninguno.
+/// Hace lo que antes pedía una computadora: cargarle el programa a la placa,
+/// leer los cuatro inyectores, anotar todo lo que la ECU sabe contestar y
+/// encontrar en qué dato viene una señal. Lo leído con la placa se guarda como
+/// calibración `ecu`; lo simulado se dice y **no se guarda**: un número
+/// inventado en la base es peor que ninguno.
 class PantallaEcu extends StatefulWidget {
-  final FuenteDeEcu Function()? crear;
+  /// Dónde se guarda. Sin él la pantalla sólo muestra.
+  final RegistroDeCalibraciones? registro;
+  final Future<PuertoSerie> Function() abrir;
 
-  const PantallaEcu({super.key, this.crear});
+  /// Que la pantalla no se apague mientras trabaja. El banco pone otra.
+  final Future<void> Function({required bool enable}) prender;
+
+  const PantallaEcu({
+    super.key,
+    this.registro,
+    this.abrir = PuertoUsb.abrir,
+    this.prender = WakelockPlus.toggle,
+  });
 
   @override
   State<PantallaEcu> createState() => _PantallaEcuState();
@@ -21,89 +44,371 @@ class PantallaEcu extends StatefulWidget {
 
 class _PantallaEcuState extends State<PantallaEcu> {
   static const _vueltas = 10;
-  int? _hechas;
-  LecturaDeEcu? _lectura;
-  bool _nadie = false;
 
-  Future<void> _leer() async {
-    setState(() {
-      _hechas = 0;
-      _lectura = null;
-      _nadie = false;
-    });
-    final ecu = widget.crear?.call() ?? EcuSimulada();
-    try {
-      final l = await leerInyectores(
-        ecu,
-        vueltas: _vueltas,
-        alAvanzar: (n) {
-          if (mounted) setState(() => _hechas = n);
-        },
-      );
-      if (!mounted) return;
+  /// Lo que está haciendo, o `null` si está libre.
+  String? _haciendo;
+  double? _parte;
+  String? _mensaje;
+  bool _ofrecerCarga = false;
+
+  LecturaDeEcu? _lectura;
+  bool _simulada = false;
+  List<Cambio>? _cambios;
+  final _senal = TextEditingController(text: 'el freno');
+
+  @override
+  void dispose() {
+    _senal.dispose();
+    super.dispose();
+  }
+
+  void _va(String que, [double? parte]) {
+    if (mounted) {
       setState(() {
-        _lectura = l;
-        _nadie = l == null;
+        _haciendo = que;
+        _parte = parte;
       });
+    }
+  }
+
+  /// Una cosa por vez, con la pantalla prendida y los errores en castellano.
+  Future<void> _hacer(String que, Future<String?> Function() trabajo) async {
+    if (_haciendo != null) return;
+    setState(() {
+      _haciendo = que;
+      _parte = null;
+      _mensaje = null;
+      _ofrecerCarga = false;
+      _lectura = null;
+      _simulada = false;
+      _cambios = null;
+    });
+    _pantallaPrendida(true);
+    String? dice;
+    try {
+      dice = await trabajo();
+    } on FallaDePuerto catch (e) {
+      dice = e.dice;
+    } on Exception catch (e) {
+      dice = 'No salió: $e';
+    }
+    _pantallaPrendida(false);
+    if (mounted) {
+      setState(() {
+        _haciendo = null;
+        _mensaje = dice;
+      });
+    }
+  }
+
+  /// No se espera: si el teléfono no contesta, la lectura sigue igual.
+  void _pantallaPrendida(bool si) =>
+      unawaited(widget.prender(enable: si).catchError((Object _) {}));
+
+  /// Abre la placa y corre [trabajo] con la ECU ya conectada.
+  Future<String?> _conLaEcu(
+    Future<String?> Function(FuenteDeEcu ecu) trabajo,
+  ) async {
+    _va('Buscando la placa…');
+    final placa = await Placa.encontrar(widget.abrir);
+    try {
+      if (!placa.lista) {
+        _ofrecerCarga = true;
+        return placa.programa == null
+            ? 'La placa está enchufada y no tiene nuestro programa.'
+            : 'La placa tiene un programa de otra versión '
+                  '(${placa.programa}).';
+      }
+      _va('Saludando a la ECU… puede tardar un minuto');
+      return await trabajo(placa.ecu);
     } finally {
-      await ecu.cerrar();
-      if (mounted) setState(() => _hechas = null);
+      await placa.cerrar();
+    }
+  }
+
+  static const _nadie =
+      'La ECU no contestó a ninguno de los saludos. Mirá que el contacto esté '
+      'puesto y el conector bien metido.';
+
+  void _guardar(int inicio, Map<String, dynamic> datos) {
+    widget.registro?.guardar(
+      Calibracion(
+        tipo: 'ecu',
+        inicio: inicio,
+        fin: DateTime.now().millisecondsSinceEpoch,
+        datos: datos,
+      ),
+    );
+  }
+
+  Iterable<Map<String, dynamic>> get _guardadas =>
+      (widget.registro?.ultimas(tipo: 'ecu') ?? const []).map((c) => c.datos);
+
+  /// La escala que se comprobó con el motor apagado, si ya se comprobó.
+  bool? get _escala {
+    for (final d in _guardadas) {
+      if (d['escala'] is bool) return d['escala'] as bool;
+    }
+    return null;
+  }
+
+  Future<String?> _leer(FuenteDeEcu ecu, {required bool simulada}) async {
+    final inicio = DateTime.now().millisecondsSinceEpoch;
+    final l = await leerInyectores(
+      ecu,
+      vueltas: _vueltas,
+      alAvanzar: (n) => _va('Leyendo $n de $_vueltas…', n / _vueltas),
+    );
+    if (l == null) return _nadie;
+    // Con el motor apagado los cuatro tienen que andar cerca de cero: es la
+    // única forma de saber si esta ECU usa la escala de sus parientes.
+    final apagado = l.valores[Dato.rpm] == 0;
+    final escala = apagado
+        ? escalaDeLaCorreccion(l.crudosDeLaCorreccion)
+        : null;
+    if (!simulada) {
+      _guardar(inicio, {'que': 'inyectores', ...l.aMapa(), 'escala': ?escala});
+    }
+    _lectura = l;
+    _simulada = simulada;
+    if (!apagado) return null;
+    return switch (escala) {
+      true =>
+        'Motor apagado y los cuatro cerca de cero: la escala está comprobada. '
+            'Ahora arrancalo, dejalo calentar y leé de nuevo.',
+      false =>
+        'Motor apagado y los cuatro lejos de cero: esta ECU usa otra escala. '
+            'Quedó guardado para corregir la cuenta.',
+      null => 'Motor apagado: esta lectura no alcanza para saber la escala.',
+    };
+  }
+
+  Future<Map<String, String>> _relevar(FuenteDeEcu ecu) async {
+    final inicio = DateTime.now().millisecondsSinceEpoch;
+    final todo = await relevar(
+      ecu,
+      alAvanzar: (n) => _va('Anotando lo que sabe la ECU… $n pedidos'),
+    );
+    if (todo.isNotEmpty) {
+      _guardar(inicio, {'que': 'relevamiento', 'respuestas': todo});
+    }
+    return todo;
+  }
+
+  Future<String?> _anotarTodo(FuenteDeEcu ecu) async {
+    if (await ecu.conectar() == null) return _nadie;
+    final todo = await _relevar(ecu);
+    return 'La ECU contestó ${todo.length} pedidos. Quedaron guardados.';
+  }
+
+  Future<String?> _buscar(FuenteDeEcu ecu) async {
+    if (await ecu.conectar() == null) return _nadie;
+    final inicio = DateTime.now().millisecondsSinceEpoch;
+    final que = _senal.text.trim();
+    Map<String, String>? sabe;
+    for (final d in _guardadas) {
+      final r = d['respuestas'];
+      if (r is Map) {
+        sabe = r.map((k, v) => MapEntry('$k', '$v'));
+        break;
+      }
+    }
+    final pedidos = pedidosEnVivo(sabe ?? await _relevar(ecu));
+    _va('Leyendo todo, sin tocar nada…');
+    final antes = await fotos(ecu, pedidos);
+    if (!await _avisar('Ahora poné o pisá $que, y dejalo así.')) return null;
+    _va('Leyendo todo con $que puesto. No lo sueltes…');
+    final puesto = await fotos(ecu, pedidos);
+    if (!await _avisar('Ya podés soltar $que.')) return null;
+    _va('Leyendo todo otra vez…');
+    final despues = await fotos(ecu, pedidos);
+    final c = _cambios = queCambio(antes, puesto, despues);
+    _guardar(inicio, {
+      'que': 'senal',
+      'senal': que,
+      'cambios': [for (final x in c) x.aMapa()],
+    });
+    return c.isEmpty
+        ? 'Nada cambió con $que. O la ECU no lo muestra, o no llegó a estar '
+              'puesto toda la lectura.'
+        : 'Esto cambió con $que y volvió al soltarlo:';
+  }
+
+  Future<bool> _avisar(String que) async {
+    if (!mounted) return false;
+    return await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (c) => AlertDialog(
+            content: Text(que),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: const Text('Dejar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(c, true),
+                child: const Text('Listo'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  Future<String?> _cargar() async {
+    _va('Bajando el programa…');
+    final dir = await getApplicationDocumentsDirectory();
+    final programa = await traerPrograma(File(p.join(dir.path, 'placa.bin')));
+    _va('Buscando la placa…');
+    final puerto = await widget.abrir();
+    try {
+      await Cargador(
+        puerto,
+      ).cargar(programa, alAvanzar: (x) => _va('Cargando… no desenchufes', x));
+      _va('Comprobando que arranque…');
+      // Sin cerrar el canal: cerrarlo cierra el puerto, y eso es del finally.
+      final sello = await quePrograma(CanalPorPuerto(puerto));
+      return sello == null
+          ? 'Se cargó bien, pero la placa no dijo nada al arrancar. '
+                'Desenchufala, enchufala y probá leer.'
+          : 'Listo: la placa tiene $sello.';
+    } finally {
+      await puerto.cerrar();
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    final c = Theme.of(context).colorScheme;
+    final libre = _haciendo == null;
     final l = _lectura;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Leer la ECU')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-        children: [
-          Text(
-            'La ECU le agrega o le saca combustible a cada cilindro para que '
-            'el motor gire parejo. Ese número dice cuál rinde distinto, y el '
-            'manual le pone límites: de -3 a 3 mm³.',
-            style: t.bodyMedium,
-          ),
-          const SizedBox(height: 12),
-          Card(
-            color: Theme.of(context).colorScheme.tertiaryContainer,
-            child: const Padding(
-              padding: EdgeInsets.all(12),
-              child: Text(
-                'SIMULADA. Todavía no hay placa: esto muestra cómo se va a '
-                'ver, con números inventados que no se guardan.',
+    return PopScope(
+      // Irse a mitad de una carga deja la placa sin programa.
+      canPop: libre,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Leer la ECU')),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          children: [
+            Text(
+              'La ECU le agrega o le saca combustible a cada cilindro para que '
+              'el motor gire parejo. Ese número dice cuál rinde distinto, y el '
+              'manual le pone límites: de -3 a 3 mm³.',
+              style: t.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: libre
+                  ? () => _hacer(
+                      'Leyendo…',
+                      () => _conLaEcu((e) => _leer(e, simulada: false)),
+                    )
+                  : null,
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('Leer los cuatro inyectores'),
+            ),
+            if (!libre) ...[
+              const SizedBox(height: 16),
+              Text(_haciendo!),
+              const SizedBox(height: 8),
+              LinearProgressIndicator(value: _parte),
+            ],
+            if (_mensaje != null) ...[
+              const SizedBox(height: 16),
+              Text(_mensaje!, style: t.titleSmall),
+            ],
+            if (_ofrecerCarga) ...[
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(
+                onPressed: libre ? () => _hacer('Cargando…', _cargar) : null,
+                icon: const Icon(Icons.download),
+                label: const Text('Cargarle el programa'),
+              ),
+            ],
+            if (l != null) ..._resultado(l, t),
+            for (final x in _cambios ?? const <Cambio>[]) Text('• $x'),
+            const SizedBox(height: 24),
+            const Divider(),
+            Text('La placa', style: t.titleMedium),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: libre ? () => _hacer('Cargando…', _cargar) : null,
+              icon: const Icon(Icons.download),
+              label: const Text('Cargar el programa a la placa'),
+            ),
+            const SizedBox(height: 4),
+            OutlinedButton.icon(
+              onPressed: libre
+                  ? () => _hacer('Anotando…', () => _conLaEcu(_anotarTodo))
+                  : null,
+              icon: const Icon(Icons.list_alt),
+              label: const Text('Anotar todo lo que sabe la ECU'),
+            ),
+            const SizedBox(height: 16),
+            Text('Encontrar una señal', style: t.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              'Lee todo con la cosa suelta, puesta y suelta otra vez, y dice '
+              'qué dato la siguió. Con el contacto puesto y el motor apagado.',
+              style: t.bodySmall,
+            ),
+            TextField(
+              controller: _senal,
+              enabled: libre,
+              decoration: const InputDecoration(
+                labelText: 'Qué: el freno, el acelerador, el aire…',
               ),
             ),
-          ),
-          const SizedBox(height: 8),
-          FilledButton.icon(
-            onPressed: _hechas == null ? _leer : null,
-            icon: const Icon(Icons.play_arrow),
-            label: Text(
-              _hechas == null
-                  ? 'Probar con la ECU simulada'
-                  : 'Leyendo $_hechas de $_vueltas…',
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: libre
+                  ? () => _hacer('Buscando…', () => _conLaEcu(_buscar))
+                  : null,
+              icon: const Icon(Icons.search),
+              label: const Text('Buscarla'),
             ),
-          ),
-          if (_nadie)
-            const Padding(
-              padding: EdgeInsets.only(top: 16),
-              child: Text(
-                'La ECU no contestó a ninguno de los saludos. Mirá que el '
-                'contacto esté puesto y el conector bien metido.',
-              ),
+            const SizedBox(height: 16),
+            const Divider(),
+            TextButton(
+              onPressed: libre
+                  ? () => _hacer('Leyendo…', () async {
+                      final ecu = EcuSimulada();
+                      try {
+                        return await _leer(ecu, simulada: true);
+                      } finally {
+                        await ecu.cerrar();
+                      }
+                    })
+                  : null,
+              child: const Text('Probar con una ECU simulada'),
             ),
-          if (l != null) ..._resultado(l, t),
-        ],
+            Text(
+              'La placa sólo lee: ni ella ni la app pueden mandarle una orden '
+              'al motor.',
+              style: t.bodySmall?.copyWith(color: c.outline),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   List<Widget> _resultado(LecturaDeEcu l, TextTheme t) {
-    final v = juzgar(l, escala: true);
+    final v = juzgar(l, escala: _simulada ? true : _escala);
     return [
+      if (_simulada)
+        Card(
+          color: Theme.of(context).colorScheme.tertiaryContainer,
+          child: const Padding(
+            padding: EdgeInsets.all(12),
+            child: Text(
+              'SIMULADA: son números inventados, para ver cómo es. No se '
+              'guardan.',
+            ),
+          ),
+        ),
       const SizedBox(height: 16),
       for (var i = 0; i < 4; i++)
         if (l.valores[correcciones[i]] != null)

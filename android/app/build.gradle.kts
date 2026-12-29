@@ -88,3 +88,11 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // sitd-61: el driver de los chips USB-serie (CP210x, CH340, FTDI) de
+    // https://github.com/mik3y/usb-serial-for-android, versión 3.10.0, licencia
+    // MIT. Va guardado acá para que el APK no dependa de otro repositorio.
+    implementation(files("libs/usb-serial-for-android-3.10.0.aar"))
+    implementation("androidx.annotation:annotation:1.9.1")
+}

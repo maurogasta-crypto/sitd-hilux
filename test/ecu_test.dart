@@ -343,10 +343,12 @@ void main() {
   testWidgets('la pantalla lo muestra y dice que es simulado', (t) async {
     await t.binding.setSurfaceSize(const Size(360, 1100));
     addTearDown(() => t.binding.setSurfaceSize(null));
-    await t.pumpWidget(const MaterialApp(home: PantallaEcu()));
-    expect(find.textContaining('SIMULADA'), findsOneWidget);
-    await t.tap(find.text('Probar con la ECU simulada'));
+    await t.pumpWidget(
+      MaterialApp(home: PantallaEcu(prender: ({required enable}) async {})),
+    );
+    await t.tap(find.text('Probar con una ECU simulada'));
     await t.pumpAndSettle();
+    expect(find.textContaining('SIMULADA'), findsOneWidget);
     expect(find.text('Cilindro 3'), findsOneWidget);
     expect(find.textContaining('No alcanza para culpar'), findsOneWidget);
     expect(t.takeException(), isNull);

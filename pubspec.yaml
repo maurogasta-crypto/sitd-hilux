@@ -69,6 +69,8 @@ dependencies:
   # Se destraba cuando suba el plugin de Gradle, no antes.
   permission_handler: ^12.0.0
   http: ^1.6.0
+  # La comprobación de lo que quedó grabado en la placa (`sitd-61`).
+  crypto: ^3.0.7
 
 dev_dependencies:
   flutter_test:
