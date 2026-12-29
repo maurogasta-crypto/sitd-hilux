@@ -224,7 +224,16 @@ class _PantallaGuiaState extends State<PantallaGuia> {
             context,
             _Lista(
               titulo: tipo.nombre,
-              hijos: [for (final f in l) _FilaDeFicha(f, _c)],
+              hijos: [
+                for (final s in _guia.porSistema(tipo).entries) ...[
+                  if (s.value.length < l.length)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                      child: Text(s.key, style: t.textTheme.titleMedium),
+                    ),
+                  for (final f in s.value) _FilaDeFicha(f, _c),
+                ],
+              ],
             ),
           ),
         ),

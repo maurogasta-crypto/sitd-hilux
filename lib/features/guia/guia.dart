@@ -203,6 +203,10 @@ class Guia {
   final Map<String, String> terminos;
   final Map<String, String> tiposDeFigura;
 
+  /// Los sistemas de las fichas y su nombre, en el orden en que se listan.
+  /// Viene de la base: un sistema nuevo no pide una app nueva.
+  final Map<String, String> nombres;
+
   final Map<String, Ficha> _porId;
   final Map<String, Pagina> _porNumero;
   final Map<String, List<Ficha>> _citan = {};
@@ -248,6 +252,7 @@ class Guia {
     this.paginas = const [],
     this.terminos = const {},
     this.tiposDeFigura = const {},
+    this.nombres = const {},
   }) : _porId = {for (final f in fichas) f.id: f},
        _porNumero = {for (final p in paginas) p.numero: p} {
     for (final f in fichas) {
@@ -261,7 +266,30 @@ class Guia {
   bool get vacia => fichas.isEmpty && paginas.isEmpty;
   Ficha? ficha(String id) => _porId[id];
   Pagina? pagina(String numero) => _porNumero[numero];
-  Ficha? codigo(String c) => _porCodigo[c.toUpperCase()]?.firstOrNull;
+
+  /// La ficha de un código. Si lo tienen dos sistemas (P0500: motor y crucero),
+  /// la del que va primero en [nombres].
+  Ficha? codigo(String c) =>
+      _enOrden(_porCodigo[c.toUpperCase()] ?? const []).firstOrNull;
+  String nombreDeSistema(Ficha f) => nombres[f.sistema] ?? f.sistema;
+
+  List<Ficha> _enOrden(List<Ficha> l) => [
+    for (final s in nombres.keys)
+      for (final f in l)
+        if (f.sistema == s) f,
+    for (final f in l)
+      if (!nombres.containsKey(f.sistema)) f,
+  ];
+
+  /// Las de un tipo, separadas por sistema.
+  Map<String, List<Ficha>> porSistema(TipoDeFicha t) {
+    final m = <String, List<Ficha>>{};
+    for (final f in _enOrden(deTipo(t))) {
+      (m[nombreDeSistema(f)] ??= []).add(f);
+    }
+    return m;
+  }
+
   List<Ficha> citan(String pagina) => _citan[pagina] ?? const [];
   List<Ficha> deTipo(TipoDeFicha t) => [
     for (final f in fichas)
@@ -394,6 +422,7 @@ class Guia {
       ]..sort((a, b) => (a.capitulo - b.capitulo) * 10000 + a.hoja - b.hoja),
       terminos: mapa(i is Map ? i['terminos'] : null),
       tiposDeFigura: mapa(i is Map ? i['tipos'] : null),
+      nombres: mapa(i is Map ? i['nombres'] : null),
     );
   }
 }

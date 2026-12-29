@@ -176,6 +176,30 @@ void main() {
       expect(g.citan('90-2').single.codigo, 'P9991');
       expect(g.codigo('p9991')!.id, 'c-P1');
     });
+
+    test(
+      'por sistema, en el orden de la base; y un código repetido, el primero',
+      () {
+        Ficha f(String id, String s) => Ficha(
+          id: id,
+          tipo: TipoDeFicha.codigo,
+          sistema: s,
+          titulo: id,
+          codigo: 'P9992',
+        );
+        final g = Guia(
+          nombres: const {'motor': 'Motor', 'otro': 'Otro'},
+          fichas: [f('a', 'otro'), f('b', 'nuevo'), f('c', 'motor')],
+        );
+        expect(g.codigo('P9992')!.id, 'c');
+        expect(g.porSistema(TipoDeFicha.codigo).keys, [
+          'Motor',
+          'Otro',
+          'nuevo',
+        ]);
+        expect(Guia(fichas: [f('a', 'x')]).codigo('P9992')!.id, 'a');
+      },
+    );
   });
 
   group('buscar', () {
