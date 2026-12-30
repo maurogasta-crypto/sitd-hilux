@@ -211,6 +211,23 @@ class _Muda implements FuenteDeEcu {
 }
 
 void main() {
+  test('la forma de la hoja sale del PNG, y sin PNG es A4 (sitd-66)', () {
+    Uint8List png(int ancho, int alto) {
+      final b = Uint8List(24)
+        ..[0] = 0x89
+        ..[1] = 0x50;
+      ByteData.sublistView(b)
+        ..setUint32(16, ancho)
+        ..setUint32(20, alto);
+      return b;
+    }
+
+    expect(formaDeHoja(png(1275, 1650)), closeTo(0.7727, 0.001)); // carta
+    expect(formaDeHoja(png(1773, 1240)), closeTo(1.43, 0.001)); // acostada
+    expect(formaDeHoja(png(0, 0)), closeTo(0.7067, 0.001));
+    expect(formaDeHoja(Uint8List(3)), closeTo(0.7067, 0.001));
+  });
+
   late Directory dir;
   setUp(() => dir = Directory.systemTemp.createTempSync('guia'));
   tearDown(() => dir.deleteSync(recursive: true));

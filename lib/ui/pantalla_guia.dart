@@ -573,10 +573,9 @@ class _ImagenState extends State<_Imagen> {
           child: ColoredBox(
             color: Colors.white,
             child: AspectRatio(
-              // Una hoja mide 595 × 842.
               aspectRatio: g == null
-                  ? 595 / 842
-                  : (g.x1 - g.x0) * 595 / ((g.y1 - g.y0) * 842),
+                  ? formaDeHoja(png)
+                  : formaDeHoja(png) * (g.x1 - g.x0) / (g.y1 - g.y0),
               child: g == null
                   ? Image.memory(png, fit: BoxFit.contain)
                   : _Recorte(png, g),

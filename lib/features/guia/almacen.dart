@@ -11,6 +11,18 @@ typedef Lector =
     Future<({Map<String, dynamic>? campos, String? falla, int? codigo})>
     Function(String ruta);
 
+/// Ancho dividido alto de una página, leído del propio PNG (`sitd-66`).
+///
+/// No todas miden lo mismo: el manual es A4, los libros del motor y de la
+/// caja son carta, y parte de los planos eléctricos va acostada. Si los bytes
+/// no son un PNG, la de siempre: A4.
+double formaDeHoja(Uint8List png) {
+  if (png.length < 24 || png[0] != 0x89 || png[1] != 0x50) return 595 / 842;
+  final d = ByteData.sublistView(png);
+  final ancho = d.getUint32(16), alto = d.getUint32(20);
+  return ancho == 0 || alto == 0 ? 595 / 842 : ancho / alto;
+}
+
 /// La copia de la guía en el teléfono (`sitd-62`).
 ///
 /// Se baja una vez, entrando con la cuenta de Mauro, y queda guardada: donde
