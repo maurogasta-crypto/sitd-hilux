@@ -28,7 +28,6 @@
 /// sin oírla— se suelta y la pantalla lo dice, en vez de inventar.
 library;
 
-
 import 'regimen.dart';
 
 /// Cuántas escuchas recientes se juntan para decidir la marcha.
