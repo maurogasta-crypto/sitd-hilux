@@ -1,4 +1,5 @@
-/// El cable USB con la placa (`sitd-61`).
+/// Los dos caminos a la placa: el cable USB (`sitd-61`) y Bluetooth
+/// (`sitd-67`). Por los dos van los mismos renglones.
 ///
 /// La interfaz existe por lo mismo que las demás: el banco prueba el cargador y
 /// la lectura contra un ESP32 emulado, sin teléfono ni cable.
@@ -11,8 +12,12 @@ import 'package:flutter/services.dart';
 
 import 'fuente_ecu.dart';
 
-/// Un puerto serie abierto a 115200.
+/// Un camino abierto a la placa: van y vienen bytes.
 abstract class PuertoSerie {
+  /// Por el cable se la puede reiniciar y cargarle un programa. Por Bluetooth
+  /// no, y clave para vincular tampoco da.
+  bool get esCable;
+
   Stream<List<int>> get bytes;
   Future<void> escribir(List<int> datos);
 
@@ -30,8 +35,17 @@ class FallaDePuerto implements Exception {
   String toString() => dice;
 }
 
-/// El puerto de verdad, por el canal nativo (`PuertoUsb.kt`).
+/// No hay ninguna placa enchufada. Es la única falla del cable después de la
+/// cual tiene sentido probar por Bluetooth.
+class NadaEnchufado extends FallaDePuerto {
+  const NadaEnchufado(super.dice);
+}
+
+/// El cable de verdad, por el canal nativo (`PuertoUsb.kt`).
 class PuertoUsb implements PuertoSerie {
+  @override
+  bool get esCable => true;
+
   static const _ordenes = MethodChannel('uy.gasta.sitd_hilux/usb');
   static const _llega = EventChannel('uy.gasta.sitd_hilux/usb_bytes');
 
@@ -54,10 +68,13 @@ class PuertoUsb implements PuertoSerie {
       final r = await _ordenes.invokeMethod<String>('abrir');
       if (r == 'abierto') return p;
       await p._soltar();
-      throw FallaDePuerto(switch (r) {
-        'nada' =>
+      if (r == 'nada') {
+        throw const NadaEnchufado(
           'El teléfono no ve la placa. Mirá que el adaptador OTG esté del lado '
-              'del teléfono y que el cable sea de datos: muchos sólo cargan.',
+          'del teléfono y que el cable sea de datos: muchos sólo cargan.',
+        );
+      }
+      throw FallaDePuerto(switch (r) {
         'permiso' =>
           'Falta el permiso para usar la placa. Volvé a tocar y elegí '
               '«Aceptar».',
@@ -115,6 +132,9 @@ class CanalPorPuerto implements CanalDeTexto {
   late final StreamSubscription<List<int>> _escucha;
   final _junta = <int>[];
 
+  /// Se cortó sola: desenchufaron la placa, se apagó o quedó lejos.
+  bool cortado = false;
+
   CanalPorPuerto(this.puerto) {
     _escucha = puerto.bytes.listen(
       (b) {
@@ -127,9 +147,14 @@ class CanalPorPuerto implements CanalDeTexto {
           _junta.clear();
         }
       },
-      onError: (_) => _renglones.close(),
-      onDone: _renglones.close,
+      onError: (_) => _corte(),
+      onDone: _corte,
     );
+  }
+
+  void _corte() {
+    cortado = true;
+    _renglones.close();
   }
 
   @override

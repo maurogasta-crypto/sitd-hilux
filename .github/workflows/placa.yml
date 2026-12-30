@@ -24,7 +24,7 @@ jobs:
 
       - name: Bancos
         run: |
-          g++ -std=c++17 -Wall -Wextra -Werror -I placa/lib/kline placa/prueba/prueba.cpp -o /tmp/prueba && /tmp/prueba
+          g++ -std=c++17 -Wall -Wextra -Werror -I placa/lib/kline -I placa/lib/enlace placa/prueba/prueba.cpp -o /tmp/prueba && /tmp/prueba
           python placa/laptop/prueba.py
 
       - name: Compilar

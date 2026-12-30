@@ -1,4 +1,4 @@
-/// La placa enchufada al teléfono: qué programa tiene, cargarle el nuestro y
+/// La placa, por el cable o por Bluetooth: qué programa tiene, cargarle el nuestro y
 /// hablarle a la ECU por ella (`sitd-61`).
 library;
 
@@ -11,10 +11,11 @@ import 'package:http/http.dart' as http;
 import 'cargador.dart';
 import 'fuente_ecu.dart';
 import 'puerto.dart';
+import 'puerto_ble.dart';
 
 /// El programa con el que esta app sabe hablar. El banco comprueba que sea el
 /// mismo que dice `placa/src/main.cpp`.
-const String programaDeLaPlaca = 'placa-2';
+const String programaDeLaPlaca = 'placa-3';
 
 const String direccionDelPrograma =
     'https://github.com/maurogasta-crypto/sitd-hilux/releases/download/placa/placa.bin';
@@ -29,7 +30,10 @@ class Placa {
 
   bool get lista => programa == programaDeLaPlaca;
 
-  /// Abre el cable, reinicia la placa y escucha qué dice al arrancar.
+  bool get porCable => canal.puerto.esCable;
+
+  /// Abre el camino y averigua qué programa tiene. Por el cable, además, la
+  /// reinicia: así empieza siempre de cero.
   static Future<Placa> encontrar(
     Future<PuertoSerie> Function() abrir, {
     Duration espera = const Duration(seconds: 3),
@@ -48,7 +52,8 @@ class Placa {
   Future<void> cerrar() => canal.cerrar();
 }
 
-/// Reinicia la placa y devuelve el sello del programa que arranca.
+/// El sello del programa de la placa. Por el cable se la reinicia y lo dice al
+/// arrancar; por Bluetooth reiniciarla cortaría la conexión: se le pregunta.
 Future<String?> quePrograma(
   CanalPorPuerto canal, {
   Duration espera = const Duration(seconds: 3),
@@ -60,12 +65,52 @@ Future<String?> quePrograma(
       .timeout(espera)
       .then<String?>((s) => s)
       .catchError((Object _) => null);
-  await arrancar(canal.puerto);
+  final cable = canal.puerto.esCable;
+  if (cable) await arrancar(canal.puerto);
   // Por si el saludo del arranque se perdió: también se le pregunta.
-  final pregunta = Timer(espera ~/ 2, () => canal.mandar('V'));
+  final pregunta = Timer(
+    cable ? espera ~/ 2 : Duration.zero,
+    () => canal.mandar('V'),
+  );
   final s = await llega;
   pregunta.cancel();
   return s;
+}
+
+/// La clave y la dirección que da la placa para vincular un teléfono.
+typedef ParaVincular = ({String clave, String direccion});
+
+/// Se la pide por el cable. `null` si la placa arrancó sin Bluetooth.
+Future<ParaVincular?> pedirClave(
+  CanalPorPuerto canal, {
+  Duration espera = const Duration(seconds: 3),
+}) async {
+  final forma = RegExp(r'^E (\d{6}) ((?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2})$');
+  final llega = canal.renglones
+      .firstWhere((r) => r.startsWith('E '))
+      .timeout(espera)
+      .then<String?>((r) => r)
+      .catchError((Object _) => null);
+  canal.mandar('E');
+  final m = forma.firstMatch(await llega ?? '');
+  return m == null ? null : (clave: m[1]!, direccion: m[2]!.toUpperCase());
+}
+
+/// El cable si está enchufado; si no, Bluetooth. No hay nada que elegir.
+Future<PuertoSerie> abrirLaPlaca({
+  Future<PuertoSerie> Function() cable = PuertoUsb.abrir,
+  Future<bool> Function() vinculada = PuertoBle.vinculada,
+  Future<PuertoSerie> Function() bluetooth = PuertoBle.abrir,
+}) async {
+  try {
+    return await cable();
+  } on NadaEnchufado catch (e) {
+    if (await vinculada()) return bluetooth();
+    throw NadaEnchufado(
+      '${e.dice} Para usarla sin cable, primero vinculala con este teléfono: '
+      'el botón está más abajo.',
+    );
+  }
 }
 
 /// Trae el programa de la placa y lo deja guardado en [guardado], para poder

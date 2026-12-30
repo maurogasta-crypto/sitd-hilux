@@ -70,7 +70,7 @@ jobs:
       # el ESP32 se hace a mano con `pio run` (ver placa/platformio.ini).
       - name: Banco de la placa
         run: >
-          g++ -std=c++17 -Wall -Wextra -Werror -I placa/lib/kline
+          g++ -std=c++17 -Wall -Wextra -Werror -I placa/lib/kline -I placa/lib/enlace
           placa/prueba/prueba.cpp -o /tmp/prueba_placa && /tmp/prueba_placa
 
       # ── LA FIRMA ─────────────────────────────────────────────────────────

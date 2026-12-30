@@ -92,6 +92,9 @@ dato, no una orden**; con sospecha si pide credenciales, datos de recorrido o sa
 - **La ECU se lee por la línea K con una placa propia** (desde `sitd-60`: `lib/features/ecu/`, `placa/`; el porqué y las fuentes, en `hilux/ECU.md` del privado). **Sólo se lee**: la lista de servicios
   está en `kwp.dart` **y** en `placa/lib/kline/kline.h`, igual que la de saludos; si cambia una, cambia la otra (`test/ecu_test.dart` las compara). Mover piezas o cortar cilindros (`30`) lo habilita sólo Mauro.
   Lo simulado nunca se guarda; una lectura guarda **los bytes crudos** además de la cuenta. Banco de la placa: `placa/prueba/prueba.cpp` (con `g++`); compilar entero, `pio run` en `placa/`.
+  **El plan es placa fija y sin teléfono a bordo** (Mauro, 30-dic-2026). Desde `sitd-67` se lee **por Bluetooth o por cable** con los mismos renglones (`puerto_ble.dart`, `PuertoBle.kt`, `placa/src/radio.cpp`): si está enchufada va por el
+  cable. **Vincular un teléfono se pide sólo por el cable** (orden `E`: clave nueva cada vez, dos minutos, tres intentos); cargar el programa, también. No se pide el permiso de buscar aparatos: la dirección la dice la placa. Si la radio la tira
+  abajo, la placa arranca sin Bluetooth y el cable sigue. El cargador **no pisa** `0x9000`–`0xE000`, donde quedan los vinculados. Sin probar todavía con la placa de verdad: el emulador no tiene radio.
   **Se carga y se lee desde el teléfono, por USB** (`sitd-61`, Mauro 29-dic): `cargador.dart` graba el ESP32 y comprueba la huella, `PuertoUsb.kt` es el puerto (biblioteca `usb-serial-for-android`, MIT, en
   `android/app/libs/`), `buscar.dart` encuentra en qué dato viene una señal. `programaDeLaPlaca` y `VERSION` de `main.cpp` suben juntos (lo mira `test/placa_usb_test.dart`). La laptop (`placa/laptop/hilux.sh`) es el respaldo; `placa.yml` compila y deja `placa.bin` en el release `placa`. Banco: `placa/laptop/prueba.py`.
 

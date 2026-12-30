@@ -18,6 +18,9 @@ import 'package:sitd_hilux/ui/pantalla_ecu.dart';
 
 /// Un ESP32 de mentira: su cargador de fábrica y, al arrancar, el programa.
 class _Esp32 implements PuertoSerie {
+  @override
+  bool get esCable => true;
+
   final _sale = StreamController<List<int>>.broadcast();
   final _slip = DeSlip();
   final memoria = Uint8List(4 * 1024 * 1024)..fillRange(0, 4 << 20, 0xFF);
@@ -95,7 +98,7 @@ class _Esp32 implements PuertoSerie {
         cuerpo = ascii.encode(
           md5.convert(memoria.sublist(a, a + n)).toString(),
         );
-        programa = 'placa-2';
+        programa = 'placa-3';
     }
     final r = ByteData(8)
       ..setUint8(0, 1)
@@ -148,11 +151,21 @@ void main() {
       final e = _Esp32();
       final p = _programa();
       final partes = <double>[];
+      // Los teléfonos vinculados: cargar un programa nuevo no los borra.
+      e.memoria.fillRange(anotadorDesde, anotadorHasta, 0x5A);
       await Cargador(e).cargar(p, alAvanzar: partes.add);
-      expect(e.memoria.sublist(0, p.length), p);
+      expect(e.memoria.sublist(0, anotadorDesde), p.sublist(0, anotadorDesde));
+      expect(
+        e.memoria.sublist(anotadorDesde, anotadorHasta),
+        everyElement(0x5A),
+      );
+      expect(
+        e.memoria.sublist(anotadorHasta, p.length),
+        p.sublist(anotadorHasta),
+      );
       expect(partes.last, 1);
       expect(e.enCarga, isFalse);
-      expect(await quePrograma(CanalPorPuerto(e)), 'placa-2');
+      expect(await quePrograma(CanalPorPuerto(e)), 'placa-3');
     });
 
     test('si quedó distinto lo dice', () async {
@@ -234,7 +247,7 @@ void main() {
 
   group('la placa enchufada', () {
     test('dice qué programa tiene', () async {
-      final p = await Placa.encontrar(() async => _Esp32(programa: 'placa-2'));
+      final p = await Placa.encontrar(() async => _Esp32(programa: 'placa-3'));
       expect(p.lista, isTrue);
       final v = await Placa.encontrar(() async => _Esp32(programa: 'placa-1'));
       expect((v.programa, v.lista), ('placa-1', false));

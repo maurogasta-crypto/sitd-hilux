@@ -1,22 +1,28 @@
 // La placa: hace los tiempos de la línea K, que un teléfono no puede sostener,
-// y le habla a la app por el cable USB con renglones de texto.
+// y le habla a la app con renglones de texto, por el cable USB o por Bluetooth
+// (`radio.cpp`). Se le contesta por donde preguntó.
 //
 //   Se manda      Contesta
 //   C             C 1   contestó el saludo 1      C 0   ninguno
 //   P 21AD        R 61AD...   N   sin respuesta   X   prohibido
 //   S             un recorrido completo, para leerlo en un terminal
 //   V             la versión
+//   E             E 012345 aa:bb:…   la clave para vincular un teléfono. Sólo por el
+//                 cable: el que la pide tiene la placa en la mano.
 //
 // Lo que empieza con # es un comentario.
 //
 // Los únicos pines que la placa maneja son la transmisión de la línea K y la
 // luz. No hay relés, ni salidas, ni órdenes: ver `permitido()` en kline.h.
 #include <Arduino.h>
+#include <enlace.h>
 #include <kline.h>
+
+#include "radio.h"
 
 using namespace kline;
 
-static const char* VERSION = "placa-2";
+static const char* VERSION = "placa-3";
 
 static const int PIN_TX = 17;  // al pin 4 (TX) del L9637D
 static const int PIN_RX = 16;  // al pin 1 (RX) del L9637D
@@ -30,6 +36,9 @@ static const uint32_t SILENCIO_MS = 60;    // fin de la respuesta
 static const uint32_t PRIMER_BYTE_MS = 400;
 static const uint32_t MANTENER_MS = 2500;  // la ECU corta a los 5 segundos
 
+// A quién se le contesta: el cable o el teléfono.
+static Print* quien = &Serial;
+
 static const Arranque* abierto = nullptr;
 static Encabezado encabezado = KWP;
 static uint32_t ultimo = 0;
@@ -40,8 +49,8 @@ static size_t cuantos = 0;
 
 static void imprimir(const uint8_t* b, size_t n, bool separados) {
   for (size_t i = 0; i < n; i++) {
-    if (separados && i) Serial.print(' ');
-    Serial.printf("%02X", b[i]);
+    if (separados && i) quien->print(' ');
+    quien->printf("%02X", b[i]);
   }
 }
 
@@ -115,9 +124,9 @@ static Hallada pedir(const uint8_t* datos, size_t n) {
       } else if (h.datos[0] == 0x7F) {
         // Un «no» también es una respuesta: la ECU está viva. Se cuenta, que
         // no es lo mismo que el silencio.
-        Serial.print("# dice que no: ");
+        quien->print("# dice que no: ");
         imprimir(h.datos, h.n, true);
-        Serial.println();
+        quien->println();
         ultimo = millis();
         mudos = 0;
         return {false, nullptr, 0, 0, 0};
@@ -208,11 +217,11 @@ static bool saludar(const Arranque& a, bool contar) {
   mudos = 0;
   bool anduvo = a.rapido ? saludoRapido(a) : saludoLento(a);
   if (contar) {
-    Serial.printf("# saludo %d (%lu baudios, %s, %02X/%02X): %s ", a.numero,
+    quien->printf("# saludo %d (%lu baudios, %s, %02X/%02X): %s ", a.numero,
                   (unsigned long)a.baudios, a.rapido ? "rapido" : "lento",
                   a.direccion, a.equipo, anduvo ? "CONTESTO" : "nada");
     imprimir(chorro, cuantos, true);
-    Serial.println();
+    quien->println();
   }
   if (!anduvo) abierto = nullptr;
   digitalWrite(PIN_LUZ, anduvo ? HIGH : LOW);
@@ -248,20 +257,20 @@ static void contestar(const uint8_t* datos, size_t n) {
   Hallada h;
   char c = preguntar(datos, n, &h);
   if (c == 'R') {
-    Serial.print("R ");
+    quien->print("R ");
     imprimir(h.datos, h.n, false);
-    Serial.println();
+    quien->println();
   } else {
-    Serial.println(c);
+    quien->println(c);
   }
 }
 
 static void recorrido() {
-  Serial.printf("# %s\n", VERSION);
+  quien->printf("# %s\n", VERSION);
   int n = conectar();
-  Serial.printf("C %d\n", n);
+  quien->printf("C %d\n", n);
   if (!n) {
-    Serial.println("# No contesto ninguno. Mirar: contacto puesto, los 12 V "
+    quien->println("# No contesto ninguno. Mirar: contacto puesto, los 12 V "
                    "en VS, la masa y el pin 7.");
     return;
   }
@@ -272,29 +281,35 @@ static void recorrido() {
       {0x01, 0xE0}, {0x21, 0x00}, {0x21, 0x20}, {0x21, 0x40}, {0x21, 0x60},
       {0x21, 0x80}, {0x21, 0xA0}, {0x21, 0xC0}, {0x21, 0xE0}};
   for (const auto& p : LISTA) {
-    Serial.printf("P %02X%02X\n", p[0], p[1]);
+    quien->printf("P %02X%02X\n", p[0], p[1]);
     contestar(p, 2);
   }
-  Serial.println("# fin");
+  quien->println("# fin");
 }
 
-static void atender(char* t) {
+static void atender(char* t, Print* aQuien) {
+  quien = aQuien;
   while (*t == ' ') t++;
   if (*t == 'C') {
-    Serial.printf("C %d\n", conectar());
+    quien->printf("C %d\n", conectar());
   } else if (*t == 'S') {
     recorrido();
   } else if (*t == 'V') {
-    Serial.printf("V %s\n", VERSION);
+    quien->printf("V %s\n", VERSION);
+  } else if (*t == 'E') {
+    if (quien == &Serial)
+      radio::vincular(Serial);
+    else
+      quien->println("X");
   } else if (*t == 'P') {
     uint8_t datos[8];
     int n = deHexa(t + 1, datos, sizeof(datos));
     if (n <= 0)
-      Serial.println("X");
+      quien->println("X");
     else
       contestar(datos, (size_t)n);
   } else if (*t) {
-    Serial.println("# Se manda C, P 21AD, S o V");
+    quien->println("# Se manda C, P 21AD, S, V o E");
   }
 }
 
@@ -305,23 +320,19 @@ void setup() {
   pinMode(PIN_TX, OUTPUT);
   digitalWrite(PIN_TX, HIGH);
   Serial.begin(115200);
-  Serial.printf("# %s lista. Se manda C, P 21AD, S o V\n", VERSION);
+  Serial.printf("# %s lista. Se manda C, P 21AD, S, V o E\n", VERSION);
+  radio::empezar();
 }
 
 void loop() {
-  static char renglon[40];
-  static size_t n = 0;
-  while (Serial.available()) {
-    char c = (char)Serial.read();
-    if (c == '\n' || c == '\r') {
-      renglon[n] = 0;
-      n = 0;
-      atender(renglon);
-    } else if (n + 1 < sizeof(renglon)) {
-      renglon[n++] = c;
-    }
-  }
+  static enlace::Renglon delCable, delTelefono;
+  while (Serial.available())
+    if (char* t = delCable.sumar((char)Serial.read())) atender(t, &Serial);
+  for (int b; (b = radio::leer()) >= 0;)
+    if (char* t = delTelefono.sumar((char)b)) atender(t, &radio::salida());
+  radio::cuidar();
   if (abierto && millis() - ultimo > MANTENER_MS) {
+    quien = &Serial;
     const uint8_t sigo[] = {0x3E};
     Hallada h;
     preguntar(sigo, 1, &h);

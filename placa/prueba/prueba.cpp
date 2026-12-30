@@ -1,9 +1,10 @@
 // El banco de la placa, sin placa:
 //   g++ -std=c++17 -Wall -Wextra -Werror -I placa/lib/kline
-//       placa/prueba/prueba.cpp -o /tmp/p && /tmp/p
+//       -I placa/lib/enlace placa/prueba/prueba.cpp -o /tmp/p && /tmp/p
 //
 // Las tramas son de una captura real de Techstream en un Corolla D-4D de línea
 // K (hit-karlsruhe.de), no inventadas.
+#include <enlace.h>
 #include <kline.h>
 
 #include <cstdio>
@@ -122,6 +123,38 @@ int main() {
   ver(deHexa("2", d, 4) == -1 && deHexa("2G", d, 4) == -1 &&
           deHexa("0102030405", d, 4) == -1,
       "y rechaza lo que no se entiende");
+
+  // El Bluetooth.
+  enlace::Renglon r;
+  auto escribir = [&](const char* t) {
+    const char* salio = nullptr;
+    while (*t)
+      if (const char* x = r.sumar(*t++)) salio = x;
+    return salio;
+  };
+  ver(!escribir("P 21") && !strcmp(escribir("AD\n"), "P 21AD"),
+      "junta un renglón que llega partido");
+  ver(!escribir("P 010C010C010C010C010C010C010C010C010C010C010C\n") &&
+          !strcmp(escribir("V\n"), "V"),
+      "uno que no entra se descarta entero, y el que sigue anda");
+  ver(enlace::paquete(23) == 20 && enlace::paquete(247) == 244 &&
+          enlace::paquete(0) == 20,
+      "lo que entra en un paquete");
+  enlace::Ventana v;
+  ver(!v.abierta(0), "nadie se vincula si no se pide por el cable");
+  v.abrir(0xFFFFF000u, 7123456);
+  ver(v.clave() == 123456 && v.abierta(0xFFFFF000u) &&
+          v.abierta(0xFFFFF000u + 119999) && !v.abierta(0xFFFFF000u + 120000),
+      "la ventana dura dos minutos, aunque el reloj dé la vuelta");
+  v.abrir(0, 1);
+  v.salioMal();
+  v.salioMal();
+  bool dos = v.abierta(1);
+  v.salioMal();
+  ver(dos && !v.abierta(1), "a las tres claves malas se cierra");
+  v.abrir(0, 1);
+  v.salioBien();
+  ver(!v.abierta(1), "y al vincular uno, también");
 
   printf("%s: %d fallas\n", fallas ? "MAL" : "bien", fallas);
   return fallas ? 1 : 0;

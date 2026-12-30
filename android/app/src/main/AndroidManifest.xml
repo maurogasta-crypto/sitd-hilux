@@ -73,6 +73,15 @@
          al enchufarla. `false` para que la app se instale igual sin USB. -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
 
+    <!-- sitd-67: la placa por Bluetooth. Sólo CONECTARSE (Android 12 en
+         adelante lo pregunta). No se pide buscar aparatos: la dirección la dice
+         la placa por el cable al vincularla. Las dos de abajo son las mismas
+         en Android 10 y 11, y ahí se conceden solas. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false"/>
+
     <!-- Lo que NO se pide, a propósito: ACCESS_BACKGROUND_LOCATION. No hace
          falta — un servicio en primer plano de tipo `location`, arrancado con
          la aplicación a la vista, puede seguir recibiendo ubicación después—,

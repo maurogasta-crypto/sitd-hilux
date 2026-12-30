@@ -21,7 +21,7 @@ abstract class FuenteDeEcu {
   Future<void> cerrar();
 }
 
-/// Un cable de texto con la placa: USB hoy, Bluetooth si un día hace falta.
+/// Los renglones de texto con la placa, por USB o por Bluetooth.
 abstract class CanalDeTexto {
   Stream<String> get renglones;
   void mandar(String renglon);

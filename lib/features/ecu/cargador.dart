@@ -10,6 +10,7 @@ library;
 
 import 'dart:async';
 import 'dart:collection';
+import 'dart:math' show min;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -19,6 +20,12 @@ import 'puerto.dart';
 /// Lo que ocupa cada pedazo: el cargador de fábrica no acepta más.
 const int _pedazo = 0x400;
 const int _memoria = 4 * 1024 * 1024;
+
+/// Donde la placa anota los teléfonos vinculados. No se pisa: si no, cada
+/// programa nuevo obligaría a vincularlos otra vez. El programa ahí no trae
+/// nada (`placa.yml` lo rellena con FF).
+const int anotadorDesde = 0x9000;
+const int anotadorHasta = 0xE000;
 
 /// Por qué [programa] no es la imagen completa de un ESP32, o `null` si lo es.
 /// Una página de error bajada por accidente no se graba.
@@ -106,8 +113,8 @@ class Cargador {
     if (a != null && !a.isCompleted) a.complete();
   }
 
-  /// Graba [programa] desde el principio de la memoria, comprueba que quedó
-  /// igual y arranca la placa.
+  /// Graba [programa] salteando el anotador, comprueba que quedó igual y
+  /// arranca la placa.
   Future<void> cargar(
     Uint8List programa, {
     void Function(double parte)? alAvanzar,
@@ -140,51 +147,61 @@ class Cargador {
         0x0B,
         _enteros([0, _memoria, 0x10000, 0x1000, 0x100, 0xFFFF]),
       );
-      final cuantos = (programa.length + _pedazo - 1) ~/ _pedazo;
-      // Borra todo antes de contestar.
-      await _orden(
-        0x02,
-        _enteros([programa.length, cuantos, _pedazo, 0]),
-        espera: const Duration(seconds: 40),
+      final antes = Uint8List.sublistView(programa, 0, anotadorDesde);
+      final resto = Uint8List.sublistView(programa, anotadorHasta);
+      final total = antes.length + resto.length;
+      await _grabar(antes, 0, (n) => alAvanzar?.call(n / total));
+      await _grabar(
+        resto,
+        anotadorHasta,
+        (n) => alAvanzar?.call((antes.length + n) / total),
       );
-      for (var i = 0; i < cuantos; i++) {
-        final p = Uint8List(_pedazo)..fillRange(0, _pedazo, 0xFF);
-        final desde = i * _pedazo;
-        final hasta = desde + _pedazo;
-        p.setAll(
-          0,
-          Uint8List.sublistView(
-            programa,
-            desde,
-            hasta > programa.length ? programa.length : hasta,
-          ),
-        );
-        await _orden(
-          0x03,
-          [
-            ..._enteros([_pedazo, i, 0, 0]),
-            ...p,
-          ],
-          suma: p.fold(0xEF, (a, b) => a ^ b),
-          espera: const Duration(seconds: 5),
-        );
-        alAvanzar?.call((i + 1) / cuantos);
-      }
-      final quedo = await _orden(
-        0x13,
-        _enteros([0, programa.length, 0, 0]),
-        espera: const Duration(seconds: 20),
-      );
-      final huella = String.fromCharCodes(quedo.datos.take(32));
-      if (huella != md5.convert(programa).toString()) {
-        throw const FallaDePuerto(
-          'Se cargó, pero lo que quedó grabado no es igual. Cargalo otra vez.',
-        );
-      }
     } finally {
       await escucha.cancel();
     }
     await arrancar(puerto);
+  }
+
+  /// Un tramo de la memoria: lo borra, lo escribe y comprueba la huella.
+  Future<void> _grabar(
+    Uint8List datos,
+    int donde,
+    void Function(int escritos) alAvanzar,
+  ) async {
+    final cuantos = (datos.length + _pedazo - 1) ~/ _pedazo;
+    // Borra todo el tramo antes de contestar.
+    await _orden(
+      0x02,
+      _enteros([datos.length, cuantos, _pedazo, donde]),
+      espera: const Duration(seconds: 40),
+    );
+    for (var i = 0; i < cuantos; i++) {
+      final p = Uint8List(_pedazo)..fillRange(0, _pedazo, 0xFF);
+      final desde = i * _pedazo;
+      final hasta = min(desde + _pedazo, datos.length);
+      p.setAll(0, Uint8List.sublistView(datos, desde, hasta));
+      await _orden(
+        0x03,
+        [
+          ..._enteros([_pedazo, i, 0, 0]),
+          ...p,
+        ],
+        suma: p.fold(0xEF, (a, b) => a ^ b),
+        espera: const Duration(seconds: 5),
+      );
+      alAvanzar(hasta);
+    }
+    final quedo = await _orden(
+      0x13,
+      _enteros([donde, datos.length, 0, 0]),
+      espera: const Duration(seconds: 20),
+    );
+    final huella = String.fromCharCodes(quedo.datos.take(32));
+    if (huella != md5.convert(datos).toString()) {
+      throw const FallaDePuerto(
+        'Se cargó, pero lo que quedó grabado no es igual. Cargalo otra vez.',
+      );
+    }
   }
 
   Future<void> _entrar() async {

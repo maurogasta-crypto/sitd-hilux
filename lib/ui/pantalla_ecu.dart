@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -16,8 +17,10 @@ import '../features/ecu/fuente_ecu.dart';
 import '../features/ecu/lectura.dart';
 import '../features/ecu/placa.dart';
 import '../features/ecu/puerto.dart';
+import '../features/ecu/puerto_ble.dart';
 
-/// La ECU desde el teléfono, con la placa enchufada por USB (`sitd-61`).
+/// La ECU desde el teléfono, con la placa por USB (`sitd-61`) o por Bluetooth
+/// (`sitd-67`): si está enchufada va por el cable, y si no, por el aire.
 ///
 /// Hace lo que antes pedía una computadora: cargarle el programa a la placa,
 /// leer los cuatro inyectores, anotar todo lo que la ECU sabe contestar y
@@ -27,7 +30,13 @@ import '../features/ecu/puerto.dart';
 class PantallaEcu extends StatefulWidget {
   /// Dónde se guarda. Sin él la pantalla sólo muestra.
   final RegistroDeCalibraciones? registro;
+
+  /// Cómo llegar a la placa para leer: el cable o Bluetooth, lo que haya.
   final Future<PuertoSerie> Function() abrir;
+
+  /// Cargarle el programa y vincular un teléfono: eso, sólo con el cable.
+  final Future<PuertoSerie> Function() abrirCable;
+  final Future<PuertoSerie> Function(String direccion) vincular;
 
   /// Que la pantalla no se apague mientras trabaja. El banco pone otra.
   final Future<void> Function({required bool enable}) prender;
@@ -39,7 +48,9 @@ class PantallaEcu extends StatefulWidget {
     super.key,
     this.registro,
     this.alTocarCodigo,
-    this.abrir = PuertoUsb.abrir,
+    this.abrir = abrirLaPlaca,
+    this.abrirCable = PuertoUsb.abrir,
+    this.vincular = PuertoBle.vincular,
     this.prender = WakelockPlus.toggle,
   });
 
@@ -120,6 +131,13 @@ class _PantallaEcuState extends State<PantallaEcu> {
     final placa = await Placa.encontrar(widget.abrir);
     try {
       if (!placa.lista) {
+        if (!placa.porCable) {
+          return placa.programa == null
+              ? 'La placa está ocupada. Esperá un momento y probá otra vez.'
+              : 'La placa tiene un programa de otra versión '
+                    '(${placa.programa}). Enchufala con el cable para '
+                    'cargarle el nuevo.';
+        }
         _ofrecerCarga = true;
         return placa.programa == null
             ? 'La placa está enchufada y no tiene nuestro programa.'
@@ -127,7 +145,12 @@ class _PantallaEcuState extends State<PantallaEcu> {
                   '(${placa.programa}).';
       }
       _va('Saludando a la ECU… puede tardar un minuto');
-      return await trabajo(placa.ecu);
+      final dice = await trabajo(placa.ecu);
+      // Sin esto, un corte se leería como que la ECU no contesta.
+      return placa.canal.cortado
+          ? 'Se cortó la conexión con la placa en el medio. Mirá que tenga '
+                'corriente y probá otra vez.'
+          : dice;
     } finally {
       await placa.cerrar();
     }
@@ -258,7 +281,7 @@ class _PantallaEcuState extends State<PantallaEcu> {
         : 'Esto cambió con $que y volvió al soltarlo:';
   }
 
-  Future<bool> _avisar(String que) async {
+  Future<bool> _avisar(String que, {String listo = 'Listo'}) async {
     if (!mounted) return false;
     return await showDialog<bool>(
           context: context,
@@ -272,7 +295,7 @@ class _PantallaEcuState extends State<PantallaEcu> {
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(c, true),
-                child: const Text('Listo'),
+                child: Text(listo),
               ),
             ],
           ),
@@ -285,7 +308,7 @@ class _PantallaEcuState extends State<PantallaEcu> {
     final dir = await getApplicationDocumentsDirectory();
     final programa = await traerPrograma(File(p.join(dir.path, 'placa.bin')));
     _va('Buscando la placa…');
-    final puerto = await widget.abrir();
+    final puerto = await widget.abrirCable();
     try {
       await Cargador(
         puerto,
@@ -299,6 +322,45 @@ class _PantallaEcuState extends State<PantallaEcu> {
           : 'Listo: la placa tiene $sello.';
     } finally {
       await puerto.cerrar();
+    }
+  }
+
+  Future<String?> _vincular() async {
+    _va('Buscando la placa por el cable…');
+    final placa = await Placa.encontrar(widget.abrirCable);
+    try {
+      if (!placa.lista) {
+        _ofrecerCarga = true;
+        return 'Primero hay que cargarle el programa nuevo a la placa.';
+      }
+      final para = await pedirClave(placa.canal);
+      if (para == null) {
+        return 'La placa arrancó sin Bluetooth. Desenchufala, enchufala de '
+            'nuevo y probá otra vez.';
+      }
+      if (!await _avisar(
+        'La clave es ${para.clave}.\n\nAndroid te la va a pedir en un cartel '
+        'o en un aviso de arriba. También queda copiada, para pegarla. No '
+        'desenchufes la placa.',
+        listo: 'Seguir',
+      )) {
+        return null;
+      }
+      await Clipboard.setData(ClipboardData(text: para.clave));
+      _va('Vinculando… la clave es ${para.clave}');
+      final aire = CanalPorPuerto(await widget.vincular(para.direccion));
+      try {
+        final sello = await quePrograma(aire);
+        return sello == null
+            ? 'Quedó vinculada, pero no contestó por Bluetooth. Probá leer sin '
+                  'el cable.'
+            : 'Listo: este teléfono ya le habla a la placa sin cable. Podés '
+                  'desenchufarla.';
+      } finally {
+        await aire.cerrar();
+      }
+    } finally {
+      await placa.cerrar();
     }
   }
 
@@ -372,6 +434,17 @@ class _PantallaEcuState extends State<PantallaEcu> {
               label: const Text('Cargar el programa a la placa'),
             ),
             const SizedBox(height: 4),
+            OutlinedButton.icon(
+              onPressed: libre ? () => _hacer('Vinculando…', _vincular) : null,
+              icon: const Icon(Icons.bluetooth),
+              label: const Text('Vincular con este teléfono'),
+            ),
+            Text(
+              'Una vez por teléfono, con el cable. Después la placa queda fija '
+              'en la camioneta y se lee sin cable.',
+              style: t.bodySmall,
+            ),
+            const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: libre
                   ? () => _hacer('Anotando…', () => _conLaEcu(_anotarTodo))

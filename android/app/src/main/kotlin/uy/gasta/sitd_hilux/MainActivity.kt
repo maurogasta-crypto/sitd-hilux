@@ -53,6 +53,7 @@ class MainActivity : FlutterActivity() {
     private val canal = "uy.gasta.sitd_hilux/satelites"
 
     private var usb: PuertoUsb? = null
+    private var ble: PuertoBle? = null
     private var gestor: LocationManager? = null
     private var escucha: GnssStatus.Callback? = null
 
@@ -112,6 +113,8 @@ class MainActivity : FlutterActivity() {
             }
         // sitd-61: la placa por USB, para leer la ECU y cargarle su programa.
         usb = PuertoUsb(this, engine.dartExecutor.binaryMessenger)
+        // sitd-67: la misma placa, sin cable.
+        ble = PuertoBle(this, engine.dartExecutor.binaryMessenger)
         // sitd-58 (2-dic-2026): «Actualizar» baja la APK nueva y le pide a Android instalarla ENCIMA. Mínimo y defensivo:
         // si algo falla, abre el enlace en el navegador. Contesta enseguida; lo que sigue lo muestra Android.
         MethodChannel(engine.dartExecutor.binaryMessenger, "uy.gasta.sitd_hilux/actualizar")
@@ -381,6 +384,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         usb?.cerrar()
+        ble?.cerrar()
         detener()
         super.onDestroy()
     }
