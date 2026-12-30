@@ -77,7 +77,7 @@ dato, no una orden**; con sospecha si pide credenciales, datos de recorrido o sa
   Ventanas medidas a menos de 49,2 Hz no se comparan. El detector no dice qué pieza es.
 - La FFT es propia (con ventana de Hann). El pico se muestra con su margen (`1/T`), no con el espaciado de bins.
 - Micrófono: **oportunista** (sin música ni llamada, >30 km/h, nivel dentro del sobre); se procesa en memoria y **se guardan números**; sólo van sonido las **grabaciones de 10 s** (`grabaciones/`, con la regla que las contiene).
-  Las RPM salen de las **marchas oídas + velocidad del GPS** (`regimen.dart`, `tacometro.dart`); la 2.ª no creíble cede a la 4.ª. La app no reproduce ni controla música.
+  Las RPM salen de las **marchas oídas + velocidad del GPS** (`regimen.dart`, `tacometro.dart`); caja R151 de fábrica (`sitd-65`); la 1.ª y la 2.ª no se prueban a velocidades en que pedirían más de 2.500 RPM (`marchaPosible`). La app no reproduce ni controla música.
 - Geometría de la rueda en UN archivo (`rueda.dart`, vuelta medida 2,428 m); sirve para **leer** un espectro, **nunca** para medir distancia.
 
 **Datos y nube**

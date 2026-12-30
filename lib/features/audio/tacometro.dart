@@ -28,7 +28,6 @@
 /// sin oírla— se suelta y la pantalla lo dice, en vez de inventar.
 library;
 
-import 'dart:math' as math;
 
 import 'regimen.dart';
 
@@ -111,7 +110,7 @@ class Tacometro {
     while (_escuchas.length > escuchasJuntas) {
       _escuchas.removeAt(0);
     }
-    final g = decidirMarcha([for (final e in _escuchas) e.porMarcha], kmh: kmh);
+    final g = decidirMarcha([for (final e in _escuchas) e.porMarcha]);
     if (g != null) {
       _marcha = g;
       _oidaT = t;
@@ -144,10 +143,8 @@ class Tacometro {
 
 /// La marcha que suena en un grupo de escuchas: la de mayor MEDIA entre las
 /// escuchas que la probaron (al menos dos, si hay dos), con la vara y la
-/// ventaja de arriba. Las dos marchas a una octava (2.ª y 4.ª) no compiten:
-/// son el mismo motor oído una octava abajo, y entre ellas, si empatan, gana
-/// la de arriba, como en `leerMotor`.
-int? decidirMarcha(List<List<double?>> escuchas, {double? kmh}) {
+/// ventaja de arriba. Qué marchas se probaron lo decidió `marchaPosible`.
+int? decidirMarcha(List<List<double?>> escuchas) {
   if (escuchas.isEmpty) return null;
   final n = relacionesCaja.length;
   final requeridas = escuchas.length >= 2 ? 2 : 1;
@@ -170,35 +167,13 @@ int? decidirMarcha(List<List<double?>> escuchas, {double? kmh}) {
     if (m != null && (mejor < 0 || m > media[mejor]!)) mejor = g;
   }
   if (mejor < 0) return null;
-  // La compañera de octava, empatada, gana si es la de arriba.
-  for (var g = 0; g < n; g++) {
-    final m = media[g];
-    if (m == null || g == mejor || !_aUnaOctava(g, mejor)) continue;
-    if (relacionesCaja[g] > relacionesCaja[mejor] &&
-        media[mejor]! - m <= margenDeOctavaDb &&
-        arribaCreible(g + 1, kmh)) {
-      mejor = g;
-      break;
-    }
-  }
-  // Y al revés (sitd-49): la de arriba, si no es creíble, cede a la de abajo.
-  final elegida = corregirOctavaIncreible(mejor + 1, media, kmh) - 1;
-  final puntaje = media[mejor]!;
-  mejor = elegida;
   var segunda = double.negativeInfinity;
   for (var g = 0; g < n; g++) {
     final m = media[g];
-    if (m == null || g == mejor || _aUnaOctava(g, mejor)) continue;
+    if (m == null || g == mejor) continue;
     if (m > segunda) segunda = m;
   }
-  // La evidencia es la misma serie de armónicos: vale el puntaje de la que
-  // sonó más, aunque la elegida sea su compañera.
-  final m = math.max(media[mejor]!, puntaje);
+  final m = media[mejor]!;
   if (m < minimaJuntasDb || m - segunda < margenJuntasDb) return null;
   return mejor + 1;
-}
-
-bool _aUnaOctava(int g, int h) {
-  final r = relacionesCaja[g] / relacionesCaja[h];
-  return (r > 1.9 && r < 2.2) || (r > 1 / 2.2 && r < 1 / 1.9);
 }

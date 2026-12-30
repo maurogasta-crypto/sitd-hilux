@@ -163,9 +163,10 @@ void main() {
   });
 
   group('las RPM con la velocidad del GPS (sitd-38)', () {
-    test('las marchas: rpm por km/h de la R150F con diferencial 3,583', () {
-      // Los números que cerraron 215 de 251 lecturas del viaje 19, a mano.
-      final esperado = [95.8, 51.6, 35.9, 25.0, 21.0];
+    test('las marchas: rpm por km/h de la R151 con diferencial 3,583', () {
+      // Ficha de fábrica de la versión (sitd-65). Las tres de arriba son las
+      // que cerraron 215 de 251 lecturas del viaje 19.
+      final esperado = [107.9, 58.3, 35.9, 25.0, 21.0];
       for (var g = 1; g <= 5; g++) {
         expect(rpmPorKmh(g), closeTo(esperado[g - 1], 0.1), reason: '$g.ª');
       }
@@ -177,6 +178,15 @@ void main() {
       (4, 60.0),
       (3, 50.0),
       (2, 40.0),
+      (2, 20.0),
+      (1, 12.0),
+      (1, 20.0),
+      // La 1.ª da el triple que la 3.ª: a estas velocidades es la 3.ª.
+      (3, 27.0),
+      (3, 38.0),
+      // Viajes 23 y 25 del Note 9: a estas velocidades salían «2.ª» falsas.
+      (4, 70.0),
+      (4, 79.0),
       (4, 100.0),
     ]) {
       final rpm = kmh * rpmPorKmh(marcha);

@@ -29,8 +29,8 @@
 ///     casillero se divide por la mediana de su entorno, y lo que cuenta es
 ///     cuánto sobresale un pico de lo que lo rodea, no cuán fuerte es.
 ///
-/// Y de esa misma cuenta salió la caja: con R150F y diferencial 3,583 cierran
-/// 215 lecturas; con 3,909, 17. **Con la velocidad del GPS ya no se busca en
+/// De esa misma cuenta salió la relación trasera (con 3,583 cierran 215
+/// lecturas; con 3,909, 17), que la ficha de fábrica después confirmó. **Con la velocidad del GPS ya no se busca en
 /// todo el rango**: se prueban las cinco marchas, cada una dice a qué
 /// frecuencia tendría que sonar el motor a esa velocidad, y gana la que
 /// suena. Si ninguna suena (embrague apretado, punto muerto, cambiando), se
@@ -100,18 +100,19 @@ const List<double> bordesAudioHz = [
 /// Cuántas bandas hay. A mano por el mismo motivo que `cantidadDeBandas`.
 const int bandasDeAudio = 8;
 
-/// Las cinco marchas de la caja (R150F), de 1.ª a 5.ª.
+/// Las cinco marchas de la caja R151, de 1.ª a 5.ª.
 ///
-/// **Deducidas de los datos, no de un catálogo** (viaje 19): son las que
-/// hacen cerrar las RPM leídas contra la velocidad del GPS, junto con
-/// `relacionDiferencial`. Mientras Mauro no confirme un punto contra el
-/// tacómetro, son la mejor hipótesis y no un hecho.
-const List<double> relacionesCaja = [3.830, 2.062, 1.436, 1.000, 0.838];
+/// **De la ficha de fábrica de esta versión** (`sitd-65`): libro de Toyota
+/// NM00L3S, hoja 37, con la relación trasera de `relacionDiferencial`. Hasta
+/// `sitd-64` se usaban las de la R150 (3,830 y 2,062 en 1.ª y 2.ª), deducidas
+/// de un viaje en el que casi todo se oyó en 4.ª y 5.ª: las tres de arriba
+/// son iguales en las dos cajas, así que el sonido no podía notarlo.
+const List<double> relacionesCaja = [4.313, 2.330, 1.436, 1.000, 0.838];
 
 /// Cuántas RPM da el motor por cada km/h en la marcha [marcha] (1 a 5).
 ///
 /// ```
-/// 1.ª 95,8   2.ª 51,6   3.ª 35,9   4.ª 25,0   5.ª 21,0
+/// 1.ª 107,9   2.ª 58,3   3.ª 35,9   4.ª 25,0   5.ª 21,0
 /// ```
 double rpmPorKmh(int marcha) =>
     frecuenciaDeRueda(1) *
@@ -145,37 +146,26 @@ const double margenEntreMarchasDb = 3;
 /// igual (a menos de esto, en dB), se toma el doble: es el error de octava.
 const double margenDeOctavaDb = 3;
 
-/// Entre la 2.ª y la 4.ª empatadas gana la de arriba… salvo que la de arriba
-/// pida más que esto a esa velocidad (`sitd-40`). En el viaje 25 dos escuchas
-/// a 70 y 79 km/h dijeron «2.ª, 3.450 y 3.900 RPM»; el sonido estaba en
-/// 1.730, que es la 4.ª. Nadie va en 2.ª a 3.500 RPM a velocidad pareja.
-/// Bajó de 3.000 a 2.500 en `sitd-49`: en el viaje 23 del Note 9 quedaban
-/// «2.ª» a 51–58 km/h (2.650–2.950 RPM), y Mauro: «nunca circulé a más de
-/// 2.200 vueltas, o casi en ningún momento».
-const double rpmCreibleArribaDeOctava = 2500;
+/// Lo más que se le cree a una marcha corta, y a la búsqueda libre andando.
+/// Mauro (26-oct-2026): «nunca circulé a más de 2.200 vueltas, o casi en
+/// ningún momento».
+const double rpmCreible = 2500;
 
-/// Si, entre dos marchas a una octava, la de arriba ([g], la de más RPM)
-/// es creíble a [kmh]. Sin velocidad, como antes: sí.
-bool arribaCreible(int g, double? kmh) =>
-    kmh == null || kmh * rpmPorKmh(g) <= rpmCreibleArribaDeOctava;
-
-/// La otra mitad de la octava (`sitd-49`): si la marcha elegida pide más de
-/// [rpmCreibleArribaDeOctava] a [kmh] y su compañera de octava de ABAJO
-/// (la 2.ª → la 4.ª) se probó, gana la compañera. Las dos comparten la serie
-/// de armónicos —la fundamental de la 2.ª es el 2.º armónico de la 4.ª—, así
-/// que el sonido no las separa: las separa lo creíble. En el viaje 23 del
-/// Note 9 (26-oct) salieron 37 «2.ª» entre 42 y 83 km/h, a 3.400–4.100 RPM;
-/// Mauro: «nunca circulé a más de 2.200 vueltas». Devuelve la marcha (1 a 5).
-int corregirOctavaIncreible(int marcha, List<double?> porMarcha, double? kmh) {
-  if (arribaCreible(marcha, kmh)) return marcha;
-  for (var g = 1; g <= relacionesCaja.length; g++) {
-    if (g == marcha || porMarcha.length < g || porMarcha[g - 1] == null) {
-      continue;
-    }
-    final r = relacionesCaja[g - 1] / relacionesCaja[marcha - 1];
-    if (r > 1 / 2.2 && r < 1 / 1.9) return g;
-  }
-  return marcha;
+/// Si vale la pena probar la marcha [g] (1 a 5) a [kmh]: que el motor pueda
+/// ir a esas vueltas y, en 1.ª y 2.ª, que sean vueltas de manejar.
+///
+/// Es lo que evita confundir marchas que suenan parecido (`sitd-65`). La 1.ª
+/// da justo el triple que la 3.ª, y el doble de un motor desacoplado puede
+/// caer sobre la 2.ª: el sonido no las separa, la velocidad sí. A más de
+/// 23 km/h no se prueba la 1.ª, y a más de 43, la 2.ª.
+///
+/// Reemplaza al arreglo de la octava entre 2.ª y 4.ª (`sitd-40`, `sitd-49`),
+/// que era un efecto de las relaciones equivocadas: con la 2.ª verdadera
+/// (2,33 veces la 4.ª) esa octava no existe.
+bool marchaPosible(int g, double kmh) {
+  final rpm = kmh * rpmPorKmh(g);
+  if (rpm < rpmMinimaEnMarcha || rpm > rpmMaximaEnMarcha) return false;
+  return g > 2 || rpm <= rpmCreible;
 }
 
 /// Lo que se saca de un segundo de micrófono.
@@ -318,9 +308,8 @@ LecturaMotor leerMotorPromediado(
   var sMarcha = double.negativeInfinity;
   if (kmh != null && kmh > 0) {
     for (var g = 1; g <= relacionesCaja.length; g++) {
-      final rpm = kmh * rpmPorKmh(g);
-      if (rpm < rpmMinimaEnMarcha || rpm > rpmMaximaEnMarcha) continue;
-      final centro = rpm / 30 / porCasillero;
+      if (!marchaPosible(g, kmh)) continue;
+      final centro = kmh * rpmPorKmh(g) / 30 / porCasillero;
       final ancho = math.max(1, (centro * holguraDeMarcha).ceil());
       var mejorK = centro;
       var mejorS = double.negativeInfinity;
@@ -341,39 +330,9 @@ LecturaMotor leerMotorPromediado(
     }
   }
   final picos = a.picos(15, 400, 6);
-  // La 2.ª suena una octava arriba de la 4.ª a la misma velocidad (2,062
-  // veces), y la 1.ª casi una arriba de la 3.ª (2,667: no). Entre dos
-  // marchas a una octava, empatadas, gana la de arriba: es el mismo error
-  // de octava, y la vuelta del cigüeñal hace sonar a la de abajo.
-  final ganadora = marcha;
-  if (ganadora != null) {
-    for (var g = 1; g <= relacionesCaja.length; g++) {
-      final sg = porMarcha[g - 1];
-      if (sg == null || g == ganadora) continue;
-      final razon = relacionesCaja[g - 1] / relacionesCaja[ganadora - 1];
-      if (razon > 1.9 &&
-          razon < 2.2 &&
-          enDb(sMarcha) - sg <= margenDeOctavaDb &&
-          arribaCreible(g, kmh)) {
-        marcha = g;
-        kMarcha = kPorMarcha[g - 1];
-        break;
-      }
-    }
-  }
-  if (marcha != null) {
-    final abajo = corregirOctavaIncreible(marcha, porMarcha, kmh);
-    if (abajo != marcha) {
-      marcha = abajo;
-      kMarcha = kPorMarcha[abajo - 1];
-    }
-  }
-  // La segunda, sin contar la compañera de octava: esa no es otra hipótesis
-  // del motor, es la misma oída una octava abajo.
   final probadas = <double>[
     for (var g = 1; g <= relacionesCaja.length; g++)
-      if (porMarcha[g - 1] != null && g != marcha && !_aUnaOctava(g, marcha))
-        porMarcha[g - 1]!,
+      if (porMarcha[g - 1] != null && g != marcha) porMarcha[g - 1]!,
   ]..sort();
   final segunda = probadas.isEmpty ? double.negativeInfinity : probadas.last;
   if (marcha != null &&
@@ -422,7 +381,7 @@ LecturaMotor leerMotorPromediado(
   // 82 km/h, la octava de arriba de lo que sonaba. Se baja de octava; si
   // abajo no suena, la prominencia lo dice y la lectura sale sin RPM.
   if (kmh != null && kmh > 0) {
-    while (k * porCasillero * 30 > rpmCreibleArribaDeOctava && k / 2 >= kMin) {
+    while (k * porCasillero * 30 > rpmCreible && k / 2 >= kMin) {
       final mitad = k / 2;
       var kMitad = mitad;
       var sMitad = double.negativeInfinity;
@@ -469,12 +428,6 @@ List<double> _promedio(List<List<double>> espectros) {
     }
     return math.sqrt(p / espectros.length);
   });
-}
-
-bool _aUnaOctava(int g, int? h) {
-  if (h == null) return false;
-  final r = relacionesCaja[g - 1] / relacionesCaja[h - 1];
-  return (r > 1.9 && r < 2.2) || (r > 1 / 2.2 && r < 1 / 1.9);
 }
 
 /// Cada casillero dividido por la mediana de su entorno (±8 Hz). Lo que

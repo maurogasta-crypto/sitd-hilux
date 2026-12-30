@@ -91,12 +91,10 @@ double velocidadParaFrecuencia(double hz) => hz * 3.6 * circunferencia;
 /// Relación del diferencial: cuántas vueltas da el cardán por cada vuelta de
 /// rueda.
 ///
-/// **Hasta `sitd-38` era un valor de catálogo sin medir**: las Hilux 3.0 de
-/// esos años traen 3,583 o 3,909 según la versión. El micrófono lo zanjó
-/// (viaje 19, 14-oct-2026): cruzando las RPM leídas contra la velocidad del
-/// GPS, con 3,583 cierran 215 de 251 lecturas con las marchas de la R150F, y
-/// con 3,909 cierran 17. Sigue faltando UN punto contra el tacómetro para
-/// darlo por hecho (ver `regimen.dart`).
+/// **Es el de fábrica de esta versión** (ficha de Toyota, `sitd-65`). Antes
+/// lo había deducido el micrófono (viaje 19, 14-oct-2026): cruzando las RPM
+/// leídas contra la velocidad del GPS, con 3,583 cerraban 215 de 251
+/// lecturas y con 3,909, 17.
 ///
 /// La conclusión de antes no cambia: **el cardán se sale del espectro del
 /// acelerómetro arriba de unos 60 km/h**, y de la banda de 17 Hz arriba de 40.

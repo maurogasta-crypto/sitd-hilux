@@ -42,28 +42,18 @@ const viaje23 = <(int, double, List<double?>)>[
 
 void main() {
   group('la marcha, con las escuchas juntas', () {
-    test('viaje 23 del Note 9 (26-oct): «2.ª» a 70–80 km/h es la 4.ª', () {
-      // Escuchas reales de ese viaje: la 2.ª sonaba más que la 4.ª y pedía
-      // 3.400–3.900 RPM. Mauro: «nunca circulé a más de 2.200 vueltas».
-      final reales = <(double, List<double?>)>[
-        (75, [null, 8.7, 2.7, 4.7, 0.6]),
-        (69, [null, 7.0, 2.1, 6.7, 1.9]),
-        (71, [null, 9.7, 1.8, 9.5, 2.7]),
-        (77, [null, 9.4, 3.8, 6.4, 1.6]),
-        (79, [null, 8.2, 2.0, 8.1, 2.8]),
-      ];
-      for (final (kmh, d) in reales) {
-        expect(
-          decidirMarcha([d, d, d], kmh: kmh),
-          4,
-          reason: '${kmh.round()} km/h: $d',
-        );
-        expect(corregirOctavaIncreible(2, d, kmh), 4);
+    test('la 1.ª y la 2.ª sólo se prueban a vueltas de manejar (sitd-65)', () {
+      expect(marchaPosible(1, 20), isTrue);
+      expect(marchaPosible(1, 27), isFalse, reason: 'serían 2.900 RPM');
+      expect(marchaPosible(2, 40), isTrue);
+      expect(marchaPosible(2, 70), isFalse, reason: 'serían 4.080 RPM');
+      // Las de arriba sí pueden pasar de 2.500: un sobrepaso en 3.ª.
+      expect(marchaPosible(3, 90), isTrue);
+      expect(marchaPosible(5, 40), isFalse, reason: 'se ahogaría');
+      // La 1.ª y la 3.ª, que suenan a un triple, nunca compiten.
+      for (var kmh = 1.0; kmh <= 160; kmh++) {
+        expect(marchaPosible(1, kmh) && marchaPosible(3, kmh), isFalse);
       }
-    });
-
-    test('la 2.ª creíble se queda: a 40 km/h son 2.060 RPM', () {
-      expect(corregirOctavaIncreible(2, [null, 8.0, 2.0, 7.0, 1.0], 40), 2);
     });
 
     test('el viaje 23: de 4 a 12 escuchas con marcha, todas 3.ª', () {
@@ -127,32 +117,6 @@ void main() {
           <double?>[null, 6.4, 6.0, null, null],
         ]),
         isNull,
-      );
-    });
-
-    test(
-      'a 70 km/h la 2.ª serían 3.600 RPM: empatadas, gana la 4.ª (sitd-40)',
-      () {
-        final escuchas = [
-          <double?>[null, 7.0, 3.0, 8.0, null],
-          <double?>[null, 7.5, 3.5, 8.2, null],
-        ];
-        expect(decidirMarcha(escuchas, kmh: 70), 4);
-        expect(
-          decidirMarcha(escuchas, kmh: 45),
-          2,
-          reason: 'a 45, la 2.ª es creíble',
-        );
-      },
-    );
-
-    test('2.ª y 4.ª a una octava, empatadas: gana la 2.ª, y no compiten', () {
-      expect(
-        decidirMarcha([
-          <double?>[null, 7.0, 3.0, 8.0, null],
-          <double?>[null, 7.5, 3.5, 8.2, null],
-        ]),
-        2,
       );
     });
   });
