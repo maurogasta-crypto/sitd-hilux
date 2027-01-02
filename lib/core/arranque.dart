@@ -321,7 +321,9 @@ class Arranque {
         // `sitd-42`: curvas y posición del teléfono. El Redmi 15 no tiene
         // giróscopo; ahí el stream no emite y la vibración sigue igual.
         giroscopo: Giroscopo(),
-        velocidadKmh: () => servicio.estado.value.velocidadKmh,
+        velocidadKmh: () => servicio.estado.value.velocidadFresca(
+          DateTime.now().millisecondsSinceEpoch,
+        ),
         marcha: () => audio.tacometro
             .leer(
               DateTime.now().millisecondsSinceEpoch,
@@ -340,7 +342,9 @@ class Arranque {
         sostener: microfono.sostener,
         sostenido: microfono.sostenido,
         soltar: microfono.soltar,
-        velocidadKmh: () => servicio.estado.value.velocidadKmh,
+        velocidadKmh: () => servicio.estado.value.velocidadFresca(
+          DateTime.now().millisecondsSinceEpoch,
+        ),
         grabador: grabador,
       );
       // sitd-57: cada 2 s, mientras se mide, el viaje en vivo a la Pizarra; y

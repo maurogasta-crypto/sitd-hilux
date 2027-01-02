@@ -145,10 +145,18 @@ class EstadoViaje {
 
   /// Velocidad en km/h de la última muestra, o `null` si todavía no hubo
   /// ninguna. **No se inventa un cero**: «todavía no sé» y «está quieta» son
-  /// cosas distintas y se muestran distinto.
+  /// cosas distintas y se muestran distinto. En pausa tampoco se sabe:
+  /// la última es de cuando se paró (`sitd-69`).
   double? get velocidadKmh {
     final m = ultima;
-    return m == null ? null : m.velocidad * 3.6;
+    return m == null || !midiendo ? null : m.velocidad * 3.6;
+  }
+
+  /// La velocidad, sólo si es de ahora. Al seguir un viaje la última muestra
+  /// es la de antes de la pausa: con ésa se abriría el micrófono parado.
+  double? velocidadFresca(int ahora) {
+    final m = ultima;
+    return m == null || (ahora - m.t).abs() > 15000 ? null : velocidadKmh;
   }
 
   EstadoViaje copiar({
@@ -231,6 +239,13 @@ class ServicioOdometria {
   /// viaje —MIUI lo hace—, los puntos están guardados y el total se rehace
   /// integrándolos de nuevo. No se pierde un metro.
   Viaje? retomarPendiente() {
+    for (final id in registro.cerrarAjenos()) {
+      bitacora.anotar(
+        Origen.viaje,
+        'El viaje $id es de otro teléfono y estaba sin terminar: se cerró en '
+        'su último punto.',
+      );
+    }
     final v = registro.abierto;
     if (v == null) return null;
     _acumulador = Acumulador(criterios: criterios);

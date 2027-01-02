@@ -37,7 +37,7 @@ pestaña **Actions**.
 
 | Archivo | Sello | Dónde |
 |---|---|---|
-| Aplicación | `sitd-68` | `lib/core/version.dart` |
+| Aplicación | `sitd-69` | `lib/core/version.dart` |
 | Programa de la placa | `placa-3` | `placa/src/main.cpp` |
 | La placa desde la laptop (respaldo) | `laptop-1` | `placa/laptop/hilux.py` |
 | Esquema de la base | `13` | `lib/core/db/esquema.dart` |

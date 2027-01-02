@@ -64,6 +64,7 @@ import 'dart:io';
 
 import 'package:sqlite3/sqlite3.dart';
 
+import '../../core/aparato.dart';
 import '../../core/db/base.dart';
 import '../../core/db/esquema.dart';
 import '../nube/credencial.dart';
@@ -633,6 +634,7 @@ Sumado sumarRespaldo({
   var cargasRepetidas = 0;
   var eventos = 0;
 
+  final este = viva.leerAjuste(claveDelTelefono);
   final problema = _conElRespaldoAlLado(
     viva: viva,
     ruta: ruta,
@@ -657,8 +659,16 @@ Sumado sumarRespaldo({
       )) {
         final viejoId = f['id'] as int;
         if (!yaEstan.add(_comoLlave(llave, f))) {
-          viajesRepetidos++;
-          continue;
+          if (!_esMasEnteroQueElDeAca(db, viejoId, este)) {
+            viajesRepetidos++;
+            continue;
+          }
+          // Borrarlo se lleva lo suyo en cascada; enseguida entra el entero.
+          db.execute(
+            'DELETE FROM viajes WHERE inicio = '
+            '(SELECT inicio FROM viejo.viajes WHERE id = ?)',
+            [viejoId],
+          );
         }
 
         db.execute(
@@ -668,6 +678,14 @@ Sumado sumarRespaldo({
         );
         // El número que le tocó acá, que no tiene por qué ser el que traía.
         final nuevoId = db.lastInsertRowId;
+        // Un viaje abierto en un respaldo es la foto de uno a mitad de camino:
+        // acá no está en marcha, y abierto se tomaría por propio (`sitd-69`).
+        db.execute(
+          'UPDATE viajes SET fin = COALESCE('
+          '(SELECT MAX(t) FROM viejo.puntos WHERE viaje = ?), inicio) '
+          'WHERE id = ? AND fin IS NULL',
+          [viejoId, nuevoId],
+        );
         viajes++;
         puntos += _cuantosDelViaje(db, 'puntos', viejoId);
 
@@ -708,6 +726,22 @@ Sumado sumarRespaldo({
     cargasRepetidas: cargasRepetidas,
     eventos: eventos,
   );
+}
+
+/// Si el viaje repetido del respaldo trae más puntos que el de acá, y el de
+/// acá lo midió OTRO teléfono: entonces lo de acá es una foto a medio camino y
+/// gana el entero (`sitd-69`). Lo que midió este teléfono no se toca nunca.
+bool _esMasEnteroQueElDeAca(Database db, int viejoId, String? este) {
+  if (este == null || este.isEmpty) return false;
+  final f = db.select(
+    'SELECT COUNT(p.id) AS n FROM viajes v LEFT JOIN puntos p ON p.viaje = v.id '
+    'WHERE v.telefono IS NOT NULL AND v.telefono <> ? '
+    'AND v.inicio = (SELECT inicio FROM viejo.viajes WHERE id = ?) '
+    'GROUP BY v.id',
+    [este, viejoId],
+  );
+  return f.isNotEmpty &&
+      _cuantosDelViaje(db, 'puntos', viejoId) > (f.first['n'] as int);
 }
 
 int _cuantosDelViaje(Database db, String tabla, int viaje) {

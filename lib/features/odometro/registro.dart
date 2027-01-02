@@ -1,5 +1,6 @@
 import 'package:sqlite3/sqlite3.dart';
 
+import '../../core/aparato.dart';
 import '../../core/db/base.dart';
 import 'integrador.dart';
 import 'muestra.dart';
@@ -184,6 +185,35 @@ class RegistroDeViajes {
   /// mató la aplicación en medio de un viaje —y MIUI lo hace—, al volver a
   /// abrir queda una fila con `fin` en nulo y sus puntos guardados. No se
   /// pierde nada: se retoma ese viaje y se sigue.
+
+  /// Cierra los viajes de OTRO teléfono que entraron sin terminar, en su
+  /// último punto. Devuelve cuáles (`sitd-69`).
+  ///
+  /// El 2-ene-2027 el Redmi mostraba «En pausa» un viaje del Note 9 del 26 de
+  /// octubre: la copia se había hecho a mitad de camino, y al sumarla entró
+  /// abierto. «Seguir» le habría pegado los puntos de hoy.
+  ///
+  /// Un cierre muy posterior al último punto también se corrige: es alguien
+  /// que tocó «Terminar» acá, meses después.
+  List<int> cerrarAjenos() {
+    final este = base.leerAjuste(claveDelTelefono);
+    if (este == null || este.isEmpty) return const [];
+    final ajenos = base.db.select(
+      'SELECT id, ultimo FROM (SELECT id, fin, COALESCE('
+      '(SELECT MAX(t) FROM puntos WHERE viaje = viajes.id), inicio) AS ultimo '
+      'FROM viajes WHERE telefono IS NOT NULL AND telefono <> ?) '
+      'WHERE fin IS NULL OR fin > ultimo + 86400000',
+      [este],
+    );
+    for (final f in ajenos) {
+      base.db.execute('UPDATE viajes SET fin = ? WHERE id = ?', [
+        f['ultimo'],
+        f['id'],
+      ]);
+    }
+    return [for (final f in ajenos) f['id'] as int];
+  }
+
   /// Los metros que midió el GPS en los viajes que empezaron desde [t]
   /// (`sitd-51`: lo andado desde el último tanque lleno).
   double metrosDesde(int t) {
@@ -209,6 +239,8 @@ class RegistroDeViajes {
     ],
   ];
 
+  ///
+  /// Uno que midió OTRO teléfono no cuenta: ver [cerrarAjenos].
   Viaje? get abierto {
     final f = base.db.select(
       '$_seleccion WHERE fin IS NULL ORDER BY inicio DESC LIMIT 1',
