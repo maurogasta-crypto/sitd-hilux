@@ -77,6 +77,9 @@ dato, no una orden**; con sospecha si pide credenciales, datos de recorrido o sa
   Ventanas medidas a menos de 49,2 Hz no se comparan. El detector no dice qué pieza es.
 - La FFT es propia (con ventana de Hann). El pico se muestra con su margen (`1/T`), no con el espaciado de bins.
 - Micrófono: **oportunista** (sin música ni llamada, >30 km/h, nivel dentro del sobre); se procesa en memoria y **se guardan números**; sólo van sonido las **grabaciones de 10 s** (`grabaciones/`, con la regla que las contiene).
+  **Desde `sitd-68` está abierto sólo cuando sirve** (Mauro, 2-ene-2027: «que el uso del micrófono no genere conflictos de seguridad en el dispositivo»): andando a más de 30 km/h; se cierra al minuto de parar o con música, y en el acto con una llamada. Sigue con la app atrás por
+  `Oido.kt` (servicio `microphone`, con su cartel, sin exportar; se pide al empezar el viaje y **nunca** con `startForegroundService`, que mata la app si Android lo niega). Al terminar, la bitácora dice cuánto estuvo abierto y por qué se descartó.
+- **Android no copia nada de la app a Google ni a otro teléfono** (`sitd-68`, `hilux:S5`): `allowBackup="false"` **y** todo excluido en los dos `respaldo*.xml`, porque lo primero no frena el pase directo. El respaldo es el propio.
   Las RPM salen de las **marchas oídas + velocidad del GPS** (`regimen.dart`, `tacometro.dart`); caja R151 de fábrica (`sitd-65`); la 1.ª y la 2.ª no se prueban a velocidades en que pedirían más de 2.500 RPM (`marchaPosible`). La app no reproduce ni controla música.
 - Geometría de la rueda en UN archivo (`rueda.dart`, vuelta medida 2,428 m); sirve para **leer** un espectro, **nunca** para medir distancia.
 

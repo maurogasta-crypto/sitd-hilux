@@ -19,6 +19,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * El único código nativo del proyecto, y existe por una razón que ninguna
@@ -54,6 +55,7 @@ class MainActivity : FlutterActivity() {
 
     private var usb: PuertoUsb? = null
     private var ble: PuertoBle? = null
+    private val microfono = Microfono()
     private var gestor: LocationManager? = null
     private var escucha: GnssStatus.Callback? = null
 
@@ -81,12 +83,16 @@ class MainActivity : FlutterActivity() {
         }
         // `sitd-37`: el micrófono (etapa E), lo que suena, y el cargador.
         EventChannel(engine.dartExecutor.binaryMessenger, "uy.gasta.sitd_hilux/audio")
-            .setStreamHandler(Microfono())
+            .setStreamHandler(microfono)
         MethodChannel(engine.dartExecutor.binaryMessenger, "uy.gasta.sitd_hilux/audio_estado")
             .setMethodCallHandler { llamada, respuesta ->
                 when (llamada.method) {
                     "ocupado" -> respuesta.success(ocupado())
                     "fuenteMicrofono" -> respuesta.success(fuenteMicrofono)
+                    // sitd-68: seguir oyendo con la aplicación atrás.
+                    "sostener" -> { Oido.sostener(this); respuesta.success(null) }
+                    "sostenido" -> respuesta.success(Oido.puesto)
+                    "soltar" -> { Oido.soltar(this); respuesta.success(null) }
                     else -> respuesta.notImplemented()
                 }
             }
@@ -206,15 +212,25 @@ class MainActivity : FlutterActivity() {
     }
 
     private inner class Microfono : EventChannel.StreamHandler {
-        @Volatile private var corriendo = false
-        private var hilo: Thread? = null
+        // Uno por apertura (`sitd-68`): ahora se abre y se cierra varias veces
+        // por viaje, y con un solo interruptor un hilo que se estaba yendo
+        // revivía con la apertura siguiente.
+        private var llave: AtomicBoolean? = null
+
+        /** Lo cierra ya, lo haya pedido Dart o no. */
+        fun cortar() {
+            llave?.set(false)
+            llave = null
+        }
 
         override fun onListen(argumentos: Any?, sumidero: EventChannel.EventSink?) {
-            if (sumidero == null || corriendo) return
+            if (sumidero == null) return
+            cortar()
+            val sigue = AtomicBoolean(true)
+            llave = sigue
             val hz = ((argumentos as? Map<*, *>)?.get("hz") as? Int) ?: 8000
             val principal = Handler(Looper.getMainLooper())
-            corriendo = true
-            hilo = Thread {
+            Thread {
                 var grabador: AudioRecord? = null
                 try {
                     val minimo = AudioRecord.getMinBufferSize(hz, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -222,25 +238,25 @@ class MainActivity : FlutterActivity() {
                     if (grabador.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("el micrófono no se pudo abrir")
                     grabador.startRecording()
                     val trozo = ShortArray(hz)
-                    while (corriendo) {
+                    while (sigue.get()) {
                         var leidas = 0
-                        while (corriendo && leidas < trozo.size) {
+                        while (sigue.get() && leidas < trozo.size) {
                             val n = grabador.read(trozo, leidas, trozo.size - leidas)
                             if (n < 0) throw IllegalStateException("el micrófono devolvió $n")
                             leidas += n
                         }
-                        if (!corriendo) break
+                        if (!sigue.get()) break
                         val bytes = ByteArray(trozo.size * 2)
                         for (i in trozo.indices) {
                             bytes[2 * i] = (trozo[i].toInt() and 0xff).toByte()
                             bytes[2 * i + 1] = ((trozo[i].toInt() shr 8) and 0xff).toByte()
                         }
-                        principal.post { if (corriendo) sumidero.success(bytes) }
+                        principal.post { if (sigue.get()) sumidero.success(bytes) }
                     }
                 } catch (e: SecurityException) {
-                    principal.post { sumidero.error("permiso", "falta el permiso del micrófono", null) }
+                    principal.post { if (sigue.get()) sumidero.error("permiso", "falta el permiso del micrófono", null) }
                 } catch (e: Exception) {
-                    principal.post { sumidero.error("microfono", e.message ?: e.javaClass.simpleName, null) }
+                    principal.post { if (sigue.get()) sumidero.error("microfono", e.message ?: e.javaClass.simpleName, null) }
                 } finally {
                     try { grabador?.stop() } catch (e: Exception) { }
                     grabador?.release()
@@ -249,8 +265,7 @@ class MainActivity : FlutterActivity() {
         }
 
         override fun onCancel(argumentos: Any?) {
-            corriendo = false
-            hilo = null
+            cortar()
         }
     }
 
@@ -383,6 +398,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        microfono.cortar()
+        Oido.soltar(this)
         usb?.cerrar()
         ble?.cerrar()
         detener()

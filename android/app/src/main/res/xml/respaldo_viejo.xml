@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- sitd-62: el manual bajado no entra en la copia que Android hace en Google: pesa, y se vuelve a bajar. -->
+<!-- sitd-68 (hilux:S5): Android no copia NADA de esta aplicación a Google ni a otro
+     teléfono: adentro hay recorridos y la sesión de la nube. `allowBackup="false"`
+     no alcanza: desde Android 12 no frena el pase directo de un teléfono a otro.
+     El respaldo es el de la aplicación (Sincronizar y la copia completa). -->
 <full-backup-content>
-    <exclude domain="file" path="guia/" />
+    <exclude domain="root" path="." />
+    <exclude domain="file" path="." />
+    <exclude domain="database" path="." />
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="external" path="." />
 </full-backup-content>

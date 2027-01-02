@@ -337,6 +337,9 @@ class Arranque {
         registro: audios,
         abrir: microfono.trozos,
         ocupado: microfono.ocupado,
+        sostener: microfono.sostener,
+        sostenido: microfono.sostenido,
+        soltar: microfono.soltar,
         velocidadKmh: () => servicio.estado.value.velocidadKmh,
         grabador: grabador,
       );

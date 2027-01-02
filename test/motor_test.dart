@@ -688,13 +688,12 @@ void main() {
         cadaCuantos: 1,
       );
       s.arrancar(viaje);
-      trozos.add(motorSintetico(1800));
-      trozos.add(motorSintetico(1800));
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
+      // sitd-68: ni siquiera se abre.
+      expect(trozos.hasListener, isFalse);
       expect(s.guardadas, 0);
       await s.detener();
-      await trozos.close();
     });
 
     test('no guarda una sola muestra de audio: sólo números', () {

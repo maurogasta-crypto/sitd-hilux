@@ -294,6 +294,10 @@ class Grabador {
     return null;
   }
 
+  /// Si una persona pidió una y todavía no salió: el micrófono se abre
+  /// aunque la camioneta esté parada (`sitd-68`).
+  bool get pedidaAMano => _pedido?.aMano ?? false;
+
   /// Un segundo del micrófono. Devuelve la grabación si con éste se completó.
   Grabacion? trozo(
     List<int> pcm, {

@@ -9,8 +9,8 @@ import 'package:flutter/services.dart';
 /// mismo auto… y que pueda despertar al teléfono». La Hilux no sabe de redes:
 /// le pasa a la Pizarra del Note 9, por su puerta local (`EnlaceProveedor` de
 /// `pizarra`), el viaje en vivo cada 2 s y lo que pasa —empezó, terminó, una
-/// línea fuera de lo normal—, y la Pizarra lo manda por Bluetooth o por el
-/// wi-fi de la casa a la Pizarra del otro teléfono. Sin internet.
+/// línea fuera de lo normal—, y la Pizarra lo manda al otro teléfono. Cómo
+/// viaja es cosa de ella: desde `pizarra-108` sale por internet.
 ///
 /// **Nunca lleva una coordenada.** La posición de la camioneta no sale por
 /// acá: los mensajes se arman SÓLO con los constructores de abajo, y el banco

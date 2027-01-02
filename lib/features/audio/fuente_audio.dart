@@ -28,6 +28,15 @@ class MicrofonoDelTelefono {
     }
   }
 
+  /// Le pide a Android seguir oyendo con la aplicación atrás (`Oido.kt`).
+  Future<void> sostener() => _metodos.invokeMethod<void>('sostener');
+
+  /// Si Android lo concedió.
+  Future<bool> sostenido() async =>
+      await _metodos.invokeMethod<bool>('sostenido') ?? false;
+
+  Future<void> soltar() => _metodos.invokeMethod<void>('soltar');
+
   /// Si hay música o una llamada. Si el canal no contesta, tira: el servicio
   /// lo toma como «no escuchar».
   Future<Ocupado> ocupado() async {
